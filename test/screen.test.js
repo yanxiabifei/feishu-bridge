@@ -187,6 +187,30 @@ test('inInputBox：草稿折行续行含菜单关键字不被误判', () => {
   assert.strictEqual(screen.inInputBox(), true);
 });
 
+test('inInputBox：视口比 30 行高时提示符画在顶部也能识别', () => {
+  // 真实场景：Windows Terminal 标签页是 156x41，Claude Code 开场把横幅和输入框
+  // 画在视口顶部（提示符在第 6 行），下方全是空行。检测窗口若只取底部 30 行
+  // （第 11~40 行）就看不到提示符，手机发来的消息会一直卡在队列里。
+  const { screen, terminal } = setup();
+  terminal().lines = [
+    ' ▐███▛█   Claude Code v2.1.296',
+    '█████ deepseek-flash · API Usage Billing',
+    '  D:\\feishu-workspace',
+    '',
+    '',
+    '────────────────────────────────',
+    '❯ ',
+    '────────────────────────────────',
+    '  ⏵⏵ bypass permissions on (shift+tab to cycle) · ✘ Auto-update failed',
+    ...Array(32).fill(''),
+  ];
+  terminal().buffer.active.length = 41;
+  terminal().buffer.active.cursorY = 8;
+  terminal().rows = 41;
+  assert.strictEqual(screen.inInputBox(), true);
+  assert.strictEqual(screen.inputLine(), '');
+});
+
 test('inInputBox：真实菜单页脚被识别为菜单', () => {
   const { screen, terminal } = setup();
   terminal().lines = ['❯ 1. Yes', 'Press enter to confirm or esc to cancel'];

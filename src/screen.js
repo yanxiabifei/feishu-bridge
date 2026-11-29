@@ -54,11 +54,13 @@ function createScreen({
 
   // 输入检测用的尾部窗口：以视口底部为终点（而不是光标行），
   // 因为 Claude Code 的状态页脚可能渲染在光标所在输入行的下方。
+  // 视口比 n 行高时（比如 156x41 的终端标签页），开场画面画在视口顶部、
+  // 提示符离底部超过 n 行，固定 n 行会漏掉提示符——窗口至少覆盖整个视口。
   function inputTail(n) {
     const buf = term.buffer.active;
     const viewportRows = term.rows || buf.cursorY + 1;
     const end = buf.baseY + Math.max(0, viewportRows - 1);
-    const out = readLines(end, n);
+    const out = readLines(end, Math.max(n, viewportRows));
     while (out.length > 0 && out[out.length - 1].text === '') out.pop();
     return out;
   }
