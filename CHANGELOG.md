@@ -4,6 +4,8 @@
 
 ## [未发布]
 
+## [0.3.8] - 2026-11-29
+
 ### 新增
 
 - **`fb new`：一行命令开新会话。** `node bin/fb.js new` 在当前目录新建一个 Claude Code 会话并直接接管，不接参数、不弹选择器；协议上 `create` 请求的回包带 `replyTo: 'create'`，客户端靠它从会话广播里认出「刚建的那条」。
@@ -13,7 +15,9 @@
 
 - **前台只留终端。** 手机建群只开 Windows Terminal 标签页；开不出来（没装 wt / 打包版没有 `bin/fb.js` / spawn 报错）就什么都不弹，不再退回桌面窗口。Electron 窗口常驻后台，只负责托盘、选择器和开机自启，永远不自动弹到前台，也不再随会话广播 `show()/focus()`。
 - **窗口兜底退役。** daemon 不再导入 `src/windowLaunch.js`，也不再读取 `windowAutoLaunch`；配置键保留只为兼容旧文件，`src/windowPause.js` 的暂停标记随之没有读取方。`window.launched` / `window.launch_skipped` 日志只可能来自旧版本。
-- 文档同步：README / README.en.md / `docs/architecture.md` / `docs/faq.md` / `docs/acceptance.md` 改写「手机建群没弹窗」「窗口还会自动弹吗」「关窗后程序还在跑」等条目，并补 `fb new` 与快捷方式的用法。
+- 文档同步：README / `docs/architecture.md` / `docs/faq.md` / `docs/acceptance.md` 改写「手机建群没弹窗」「窗口还会自动弹吗」「关窗后程序还在跑」等条目，并补 `fb new` 与快捷方式的用法。
+- **README 改为双语单文件**：英文在前、中文在后，不再维护独立的 `README.en.md`（两份英文容易各改各的）。
+- **CI 依赖升级**：`actions/checkout`、`actions/setup-node` 由 v4 升到 v7（Dependabot）。
 - 测试用例 622 个（较 0.3.7 新增 5 个：快捷方式 1 个，其余为 `fb new` 与窗口退役的分流断言），离线约 9 秒。
 
 ### 修复
