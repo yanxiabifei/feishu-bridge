@@ -20,6 +20,26 @@ npm run setup
 
 Node.js 版本太低。测试脚本依赖 `node --test` 的 glob 展开，需要 **Node 22 或 24**。`node -v` 确认一下。
 
+### 换台电脑 / 重新 clone 后，怎么确认环境齐了
+
+```bash
+npm run doctor
+```
+
+逐项检查 Node、Windows、Claude Code CLI、Codex CLI、Windows Terminal、Electron 二进制、打包版 `dist/`、飞书凭据。必需项（Node / Claude Code / 凭据）缺了退出码 1；⚠️ 只是对应的可选功能用不了。装完 `npm run setup` 之后再跑一遍最准。
+
+### `npm run window` 报 `Electron failed to install correctly`
+
+Electron 45 起 npm 包不再自带 postinstall，`npm install` 只装 JS 包、不下载 ~160 MB 的运行时。本项目在 `postinstall` 里补了这一步（`scripts/install-electron.js`）：下载失败只警告、不中断安装，因为守护进程和终端不依赖它。
+
+网络不通时设镜像重试：
+
+```bash
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm run postinstall
+```
+
+PowerShell 先 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"`，再 `npm run postinstall`。桌面快捷方式和 `npm run pack` 依赖同一个二进制；`npm run pack` 会另外下一份，镜像同样生效。
+
 ### 能不能开机自启
 
 分两部分，都是可选的：

@@ -2,6 +2,22 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.0.1] - 2026-11-29
+
+### 修复
+
+- **换台电脑 clone 下来跑不起控制台。** Electron 45 起 npm 包不再自带 postinstall，`npm install` / `npm ci` 只装 JS 包、不下载 ~160 MB 的运行时，`npm run window` 和 `npm run pack` 直接报 `Electron failed to install correctly`。新增 `scripts/install-electron.js` 挂到 `postinstall`：已装就跳过，下载失败只警告不中断（守护进程和终端本来就不依赖它）；文档给出 `ELECTRON_MIRROR` 镜像做法。
+- **前置条件写全。** README 的 Requirements 现在明确列出 Claude Code CLI（硬性前置）、Codex CLI / Windows Terminal / Electron 二进制（按功能可选），并说明 `node-pty` 自带预编译二进制、不需要编译器。
+
+### 新增
+
+- **`npm run doctor` 环境自检。** 逐项检查 Node ≥ 22、Windows、Claude Code CLI、Codex CLI、Windows Terminal、Electron 二进制、打包版 `dist/`、飞书凭据；必需项缺失退出码 1，可选项只提示。README / FAQ / 验收清单 / 架构文档同步。
+
+### 变更
+
+- CI 的 `npm ci` 设置 `ELECTRON_SKIP_BINARY_DOWNLOAD`，测试不需要下载 Electron。
+- 测试 652 个（新增 7 个 doctor 用例）。
+
 ## [1.0.0] - 2026-11-29
 
 ### 新增

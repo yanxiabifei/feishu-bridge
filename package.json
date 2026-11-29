@@ -1,6 +1,6 @@
 {
   "name": "feishu-bridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "飞书双向 AI 终端桥：手机与本地 Claude Code / Codex 会话双向同步",
   "license": "MIT",
   "repository": {
@@ -26,7 +26,9 @@
     "start": "node bin/daemon.js",
     "shortcut": "node scripts/make-shortcut.js",
     "window": "electron .",
+    "postinstall": "node scripts/install-electron.js",
     "setup": "node bin/setup.js",
+    "doctor": "node scripts/doctor.js",
     "autostart": "node scripts/autostart.js",
     "test": "node --test \"test/**/*.test.js\"",
     "test:e2e": "node --test test/e2e.test.js",

@@ -40,9 +40,13 @@ One group maps to one session and one directory. The daemon is single-instance (
 
 ## Requirements
 
-- Windows 10/11
-- Node.js 22 or newer
+- Windows 10/11 (x64)
+- Node.js 22 or newer — check with `node -v`
+- [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) CLI: `claude` on `PATH`, or point `claudeExe` in `state/config.json` at the exe. Every session runs inside it, so nothing works without it.
 - A Feishu **enterprise self-built app** with the bot enabled
+- Optional, only for the features named: [Codex CLI](https://github.com/openai/codex) (Codex sessions), Windows Terminal (auto-opened tabs; `winget install Microsoft.WindowsTerminal`), ~160 MB download for the Electron binary (console and packaged build)
+
+No compiler is needed: `node-pty` ships prebuilt Windows binaries. `npm run doctor` checks all of the above after setup and says exactly what is missing.
 
 The laziest way to set it up is to hand this repo to an AI agent and say "set it up" 🤣
 
@@ -60,11 +64,14 @@ The laziest way to set it up is to hand this repo to an AI agent and say "set it
 2. Install and start:
 
    ```bash
-   npm install
+   npm install                          # also downloads the Electron binary (console/packaged build)
    npm run setup                        # asks for App ID / App Secret, then self-checks
+   npm run doctor                       # node / claude / codex / wt / Electron / credentials, item by item
    node scripts/autostart.js install    # start the daemon at login (elevated; read Safety first)
    npm start                            # or keep it in the foreground yourself
    ```
+
+   `npm install` finishes even if the Electron download fails (blocked network, proxy); the daemon doesn't need it. Set a mirror and rerun the step to get the console: `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm run postinstall`. In PowerShell, set `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"` first.
 
 3. DM the bot `列表`, then create a group, add the bot, and send `@bot <alias> <task>`.
 
@@ -103,6 +110,8 @@ The console is the Electron window described above: a live-session list with 「
 npm run window   # dev mode: start the console
 npm run pack     # build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
 ```
+
+Both need the Electron binary, which `npm install` fetches in a postinstall step; if that was skipped or blocked, `npm run postinstall` retries it (same `ELECTRON_MIRROR`). `npm run pack` downloads its own copy of Electron, so the mirror applies there too.
 
 Sessions don't live in this window: clicking a row hands the session to Windows Terminal. If you only want terminal access, don't start it.
 
@@ -160,4 +169,4 @@ MIT © 2026 yanxiabifei. See [LICENSE](LICENSE); it carries the standard "as is,
 
 许可是 MIT，按「现状」提供、不附带任何担保；它会以全自动权限执行命令，风险和后果由使用者承担，详见 [LICENSE](LICENSE) 和 [SECURITY.md](SECURITY.md)。
 
-安装步骤和英文部分相同，详见上方 Setup；更细的说明见 [`docs/faq.md`](docs/faq.md)。
+安装步骤和英文部分相同，详见上方 Setup；装完跑 `npm run doctor` 自检（Node / Claude Code / Codex / Windows Terminal / Electron / 飞书凭据），缺什么它会直接说。更细的说明见 [`docs/faq.md`](docs/faq.md)。

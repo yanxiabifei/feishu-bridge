@@ -23,6 +23,9 @@ jobs:
 
       - name: Install
         run: npm ci
+        env:
+          # 测试不碰 Electron，省掉 160 MB 下载
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
 
       - name: Unit tests
         run: npm test

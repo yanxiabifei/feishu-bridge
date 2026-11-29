@@ -10,6 +10,7 @@
 |---|---|---|
 | 单元测试 | `cd /d/feishu-bridge && npm test` | 全绿 |
 | 离线端到端 | `npm run test:e2e` | `pass 2 / fail 0` |
+| 环境自检 | `npm run doctor` | 必需项全 ✅（可选项按需，⚠️ 不拦验收） |
 | 凭据 | `npm start` | 日志出现 `daemon.started`，不出现「缺少飞书凭据」 |
 | 单实例 | 另开终端再 `npm start` | 日志出现 `daemon.already_running` 后退出（控制台无输出） |
 | Claude | `claude --version` | 正常输出 |

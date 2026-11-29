@@ -131,18 +131,21 @@ src/
   agent/    launcher（信任目录、启动参数）、tools（工具调用摘要）
   feishu/   ws（长连接+去重）、events、cards、api
   session/  manager、ptySession、queue、router
-  screen.js ipc.js control.js config.js store.js projects.js paths.js secrets.js log.js
+  screen.js ipc.js control.js doctor.js config.js store.js projects.js paths.js secrets.js log.js
   windowLaunch.js terminalLaunch.js（终端标签页）
-test/       35 个文件，含 pty 泄漏、屏幕真实解析、e2e
-scripts/    autostart（计划任务）、check-logs
+test/       37 个测试文件，含 pty 泄漏、屏幕真实解析、e2e
+scripts/    autostart（计划任务）、check-logs、doctor（环境自检）、install-electron（补 Electron 二进制）
 ```
 
 ## 开发
 
 ```bash
-npm test            # 645 个用例，离线，约 9 秒
+npm run doctor      # 环境自检：Node / Claude Code / Codex / wt / Electron / dist / 凭据
+npm test            # 652 个用例，离线，约 9 秒
 npm run test:e2e    # 离线端到端（假 agent，不需要真 claude）
 ```
+
+`npm install` 的 `postinstall` 会补下载 Electron 二进制（electron 45 起 npm 包不再自带），失败只警告、不中断——守护进程和终端不依赖它。
 
 CI 在 `.github/workflows/test.yml`，`windows-latest` × Node 22/24。
 
