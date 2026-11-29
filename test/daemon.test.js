@@ -26,6 +26,7 @@ function makeDeps(over = {}) {
     managerOpts: null, controlOpts: null, ipcOpts: null, wsOpts: null,
     apiOpts: null, launchOpts: null, spawnArgs: null,
     screenArgs: null, queueArgs: null,
+    terminal: [], terminalOpts: null,
   };
   const manager = {
     list: () => [],
@@ -87,6 +88,13 @@ function makeDeps(over = {}) {
     ipcFactory: async (o) => { calls.ipcOpts = o; ipc.handlers = o.handlers; return ipc; },
     wsFactory: (o) => { calls.wsOpts = o; return ws; },
     managerFactory: (o) => { calls.managerOpts = o; return manager; },
+    terminalLauncherFactory: (o) => {
+      calls.terminalOpts = o;
+      return {
+        open: (rec) => { calls.terminal.push(rec); return { opened: true, reason: 'spawned' }; },
+        resolve: () => 'C:/wt.exe',
+      };
+    },
     controlFactory: (o) => { calls.controlOpts = o; return control; },
     ptySessionFactory: (o) => o,
     ptyModule: { spawn: (...args) => { calls.spawnArgs = args; return { kill() {} }; } },
@@ -586,6 +594,7 @@ test('窗口兜底：launcher 拿到 config / 仓库根目录，新会话带当�
       launcherOpts.push(o);
       return { launch: (id, n) => { launches.push([id, n]); return { launched: true }; } };
     },
+    terminalLauncherFactory: () => ({ open: () => ({ opened: false, reason: 'no_exe' }) }),
   });
   h.deps.pathsApi.ROOT = 'C:/app';
   await createDaemon({ deps: h.deps });
@@ -596,8 +605,51 @@ test('窗口兜底：launcher 拿到 config / 仓库根目录，新会话带当�
   assert.ok(launcherOpts[0].log);
 
   h.ipc.clientCount = () => 2;
-  h.calls.managerOpts.onSessionCreated({ id: 's_9' });
+  h.calls.managerOpts.onSessionCreated({ id: 's_9' }, 'phone');
   assert.deepStrictEqual(launches, [['s_9', 2]], '在线数必须透传给 launcher，否则在线时还会多开一个窗口');
+});
+
+test('手机建群：默认开终端标签页，不再拉起桌面窗口', async () => {
+  const launches = [];
+  const h = makeDeps({
+    windowLauncherFactory: () => ({ launch: (id) => { launches.push(id); } }),
+  });
+  h.deps.pathsApi.ROOT = 'C:/app';
+  await createDaemon({ deps: h.deps });
+
+  h.calls.managerOpts.onSessionCreated({ id: 's_9', cwd: 'D:/card' }, 'phone');
+
+  assert.deepStrictEqual(h.calls.terminal.map((r) => r.id), ['s_9']);
+  assert.deepStrictEqual(launches, [], '终端已经弹了，不能再多开一个窗口');
+  assert.strictEqual(h.calls.terminalOpts.root, 'C:/app');
+});
+
+test('电脑新建会话：终端和窗口都不弹，用户就在窗口跟前', async () => {
+  const launches = [];
+  const h = makeDeps({
+    windowLauncherFactory: () => ({ launch: (id) => { launches.push(id); } }),
+  });
+  await createDaemon({ deps: h.deps });
+
+  h.calls.managerOpts.onSessionCreated({ id: 's_9' }, 'pc');
+
+  assert.deepStrictEqual(h.calls.terminal, []);
+  assert.deepStrictEqual(launches, []);
+});
+
+test('terminalAutoOpen:false：退回桌面窗口（旧行为）', async () => {
+  const launches = [];
+  const h = makeDeps({
+    loadConfigFn: () => ({ ...CONFIG, terminalAutoOpen: false }),
+    windowLauncherFactory: () => ({ launch: (id, n) => { launches.push([id, n]); } }),
+  });
+  await createDaemon({ deps: h.deps });
+
+  h.ipc.clientCount = () => 1;
+  h.calls.managerOpts.onSessionCreated({ id: 's_9' }, 'phone');
+
+  assert.deepStrictEqual(h.calls.terminal, []);
+  assert.deepStrictEqual(launches, [['s_9', 1]]);
 });
 
 test('窗口关闭：onClientClose 记一条带剩余在线数的日志', async () => {

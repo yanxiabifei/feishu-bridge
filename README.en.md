@@ -18,7 +18,8 @@ A real terminal runs on your PC. The daemon owns the PTY, so your phone sees the
 - **Start from your phone**: create a group, add the bot, `@bot <alias> <task>`, and a new session starts on the PC.
 - **See the same screen**: the “current screen” card is the terminal itself, not a summary.
 - **Run projects in parallel**: one group per project, no cross-talk.
-- **Desktop mirror window**: an Electron window on the PC shows the same terminal; closing it just hides it to the tray, and a new group from your phone pops it up within ~3 seconds. Optional autostart. Choosing “close window” from the tray stops the auto pop-up — the daemon keeps running and the phone keeps working; open the window again to restore it.
+- **Same terminal on the PC**: when your phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` running `fb attach` — bytes in and out unchanged, so it looks like a native terminal, except the process lives in the daemon. `Ctrl+]` leaves the terminal but keeps the session running; `fb list` / `fb attach <alias>` reconnect any time.
+- **Desktop window (fallback)**: without Windows Terminal it falls back to the original Electron window; you can also run `npm run window` yourself. Same screen as the phone, tray-resident, optional autostart.
 - **DM control panel**: `列表` to list sessions, `结束 <alias>` to close, `改名 <old> <new>` to rename.
 - **In-place reply cards**: “working” first, updated with the answer on the same card.
 
@@ -26,7 +27,7 @@ A real terminal runs on your PC. The daemon owns the PTY, so your phone sees the
 
 Most bridges turn the conversation into Feishu cards: you see words, not the terminal. Here the daemon owns the PTY, so the phone receives the actual byte stream from the terminal process — no relaying, no summarising.
 
-> It does **not** attach to a `claude` you already started in a console; it only manages sessions it started. The desktop mirror window ships with the app — see step 4 under “How to use”.
+> It does **not** attach to a `claude` you already started in a console; it only manages sessions it started. See step 4 under “How to use” for the terminal tab it opens on the PC.
 >
 > Single-instance daemon; App Secret encrypted with Windows DPAPI.
 
@@ -53,26 +54,40 @@ Just hand it to an AI 🤣～
 
    ```bash
    npm install
-   npm run setup   # prompts for App ID / App Secret, then self-checks
-   npm start       # single-instance daemon
+   npm run setup        # prompts for App ID / App Secret, then self-checks
+   node scripts/autostart.js install   # run the daemon at login (elevated, see the warnings below)
+   npm start            # or keep it in the foreground manually
    ```
 
 3. DM the bot `列表` (list) to see sessions. Add the bot to a group, then `@bot <alias> <task>`.
 
-4. Want the same screen on the PC as well (optional):
+4. Carry on from the PC (optional, recommended):
+
+   Once your phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` with that session inside — no setup needed. The daemon looks for `wt.exe` itself (Store alias directory, then `PATH`) and falls back to the desktop window below if it can't find one. You can also attach by hand:
+
+   ```bash
+   node bin/fb.js list              # which sessions are running
+   node bin/fb.js attach 卡牌        # attach by alias or ID in the current terminal
+   ```
+
+   `Ctrl+]` exits the terminal **without ending the session** — it keeps running in the background and the phone carries on. Note that reconnecting only replays the current screen, not the scrollback.
+
+   If you don't have Windows Terminal, or you'd rather have a graphical window (tray / autostart / offline pop-up):
 
    ```bash
    npm run window   # dev mode: start the window directly
    npm run pack     # or build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
    ```
 
-   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / close window (keep running)”. A new group from your phone makes the window pop up automatically; after “close window” it no longer does — the daemon keeps sending and receiving, and reopening the window restores it. **Autostart and “the daemon can launch the window when it is offline” only fully work in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out.
+   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / close window (keep running)”. **Autostart and “the daemon can launch the window when it is offline” only fully work in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out. The window and the terminal can both be open; if you only want the terminal, close the tray window (or don't start it).
 
 ## Read before use
 
 - **Fully automatic permissions.** Claude runs with `--permission-mode bypassPermissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`. **Anyone who can message the bot can run commands on your machine.** Only add it to your own groups; never share the App Secret.
+- **Administrator rights.** `node scripts/autostart.js install` registers the scheduled task with `HighestAvailable` — when your account is an administrator, the daemon and the claude/codex processes it starts all run elevated instead of being demoted by UAC. In other words, **a message from your phone is an administrator command**. The real boundary is “who can message the bot”, so keep the groups and app credentials to yourself; if you don't want this, set `RunLevel` back to `LeastPrivilege` in `scripts/autostart.js` and reinstall the task.
 - Your PC must stay on.
 - One group ↔ one session ↔ one directory.
+- It cannot take over a `claude` session you already have running in Windows Terminal — the two run side by side. The tab the bridge opens is a mirror of a daemon session, not your original one.
 
 ## Docs
 

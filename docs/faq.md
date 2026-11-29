@@ -32,7 +32,7 @@ node scripts/autostart.js status
 node scripts/autostart.js uninstall
 ```
 
-它注册一个名为 `FeishuBridge.Daemon` 的 Windows 计划任务，登录后延迟 15 秒启动，失败会隔 60 秒重试。
+它注册一个名为 `FeishuBridge.Daemon` 的 Windows 计划任务，登录后延迟 15 秒启动，失败会隔 60 秒重试。任务用 `HighestAvailable` 提权：账号是管理员时，守护进程（以及它拉起的 claude / codex / 终端标签页）都以管理员身份运行。**这意味着手机上发的消息等于管理员命令**，请只把自己的群和应用凭证留在自己手里；不想要提权就把 `scripts/autostart.js` 里的 `RunLevel` 改回 `LeastPrivilege`，重新 `install` 一次。
 
 **桌面窗口**：打包版的托盘菜单里有「开机启动」，勾上后写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `FeishuBridge.Window`（`"<exe>" --hidden`），登录后窗口静默常驻托盘，不弹界面。取消勾选就删掉这一项，你的选择会记在 `state/config.json` 的 `windowAutostart`，下次启动不会自己装回去。开发模式（`npm run window`）不碰注册表，这个勾选框是灰的。
 
@@ -72,6 +72,38 @@ App ID / Secret 不对，或者应用被停用。去开放平台后台重新复�
 
 卡片通道（`cardkit:card`）权限没开。文字回复不受影响。
 
+## 电脑终端（`bin/fb.js`）
+
+### 手机建群了，电脑没有弹出终端标签页
+
+先看它有没有退回桌面窗口——开不出终端时会自动退回。都没弹就按这个顺序查 `logs/`：
+
+1. `terminal.open_skipped` 且 `reason: "no_exe"`：找不到 `wt.exe`。确认装了 Windows Terminal；装在非默认位置就在 `state/config.json` 里加 `"terminalExe": "D:\\路径\\wt.exe"`。
+2. `terminal.open_skipped` 且 `reason: "no_entry"`：打包版（`app.asar`）里没有 `bin/fb.js`。这是已知限制，用桌面窗口接这个会话即可。
+3. `terminal.open_skipped` 且 `reason: "error"`：`wt.exe` 启动失败，`detail.error` 里有原因。
+4. 日志里连 `terminal.` 都没有：`state/config.json` 的 `terminalAutoOpen` 被设成了 `false`，或者这条会话是你在电脑上自己新建的（那种情况本来就不弹）。
+5. 弹出了单独的窗口而不是新标签页：守护进程是管理员权限、你的 Windows Terminal 是普通权限时会这样，两者不能在同一个窗口里混——见下方「终端权限」。
+
+### 怎么退出终端但不结束会话
+
+`Ctrl+]`（Control 加右方括号）。会话继续在后台跑，手机照常收发。直接关标签页也一样，只是没有提示语。
+
+### 接回去之后上面显示的都是空的
+
+`fb attach` 只重放**当前屏幕快照**，没有回滚历史——断线前滚上去的输出拿不回来。这是有意的：守护进程不保存屏幕缓冲，省内存也避免把整段历史发给每个新客户端。
+
+### `fb attach` 提示找不到会话
+
+`node bin/fb.js list` 看完整 ID。目标可以写完整 ID、唯一前缀（≥ 4 位）或别名（忽略大小写）；别名/前缀撞车时会让你写全。
+
+### 终端权限
+
+守护进程用 `HighestAvailable` 提权，所以它拉起的终端标签页也是管理员权限。你的 Windows Terminal 如果是普通权限，Windows 会拒绝跨权限级别塞标签页，结果是一个单独的 `wt.exe` 窗口——功能一样，只是不在原来的窗口里。
+
+### 桌面窗口也弹了
+
+桌面窗口在线时，它自己也会收到新会话的广播（这是它一直以来的行为；`windowAutoLaunch` 只管「离线时拉不拉起」，管不到在线弹窗）。两个界面看到的是同一块屏，输入哪边都行；只想留终端就右键托盘选「关闭窗口（后台继续）」，或者干脆不启动它。
+
 ## 桌面窗口
 
 ### `npm run window` 打开的选择器提示「先运行 npm start」
@@ -90,7 +122,7 @@ App ID / Secret 不对，或者应用被停用。去开放平台后台重新复�
 
 ### 手机建了群，电脑没弹窗
 
-按这个顺序查：
+先确认终端是不是已经弹了——终端开得出来就不会再弹窗口（见上一节）。终端也没出来，再按这个顺序查：
 
 1. **托盘里有没有图标**。没有就说明窗口进程没在跑，并且 daemon 也没能把它拉起来。看 `logs/` 里有没有 `window.launch_skipped`：`no_exe` 表示找不到窗口程序（打包版漏了 `windowExe`，开发模式是没装 `node_modules/electron`）；`disabled` 表示 `state/config.json` 里 `windowAutoLaunch` 被设成了 `false`；`paused` 表示你之前在托盘点过「关闭窗口（后台继续）」——自己打开一次窗口就恢复自动弹窗。
 2. **只有「新出现的」会话会自动弹窗**。之前关掉过的窗口不会自己再弹，要接回就在选择器里点「接回正在跑的会话」。

@@ -75,12 +75,13 @@ function createManager({
     }
   }
 
-  // 新会话建好后通知外面（daemon 靠它决定要不要把窗口拉起来）。
+  // 新会话建好后通知外面（daemon 靠它决定要不要在电脑上开个终端 / 拉起窗口）。
+  // source 区分来源：手机建群才需要在电脑上弹东西，电脑自己新建时用户就在窗口跟前。
   // 这条链路是「锦上添花」，回调抛错或 reject 都只记日志：会话已经建好了，不能被它带崩。
-  function notifyCreated(record) {
+  function notifyCreated(record, source) {
     if (!onSessionCreated) return;
     try {
-      const ret = onSessionCreated(record);
+      const ret = onSessionCreated(record, source);
       if (ret && typeof ret.then === 'function') {
         ret.then(null, (err) => log.warn('window.notify_failed', { sessionId: record.id, message: errMessage(err) }));
       }
@@ -385,7 +386,7 @@ function createManager({
     }
 
     log.info('session.created', { sessionId: record.id, chatId, agent: record.agent, cwd: record.cwd });
-    notifyCreated(record);
+    notifyCreated(record, 'phone');
 
     // 首条必须在任何 await 之前入队：否则连发两条时第二条会抢先拿到 seq，
     // 且卡片发送失败会让函数 reject、首条提示词永远写不进去。
@@ -427,7 +428,7 @@ function createManager({
       throw new Error(`会话启动失败：${message}`);
     }
     log.info('session.created', { sessionId: record.id, chatId, agent: record.agent, cwd: record.cwd });
-    notifyCreated(record);
+    notifyCreated(record, 'pc');
     await api.sendText(chatId, '会话已创建，可以从手机说话了。');
     return record;
   }

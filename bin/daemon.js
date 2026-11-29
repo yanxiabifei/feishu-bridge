@@ -20,6 +20,7 @@ const { createPtySession } = require('../src/session/ptySession');
 const { createManager } = require('../src/session/manager');
 const { startIpc } = require('../src/ipc');
 const { createWindowLauncher } = require('../src/windowLaunch');
+const { createTerminalLauncher } = require('../src/terminalLaunch');
 const windowPause = require('../src/windowPause');
 
 const DEFAULT_PORT = 47831;
@@ -43,6 +44,7 @@ async function createDaemon({ deps = {} } = {}) {
   const screenFactory = deps.screenFactory || createScreen;
   const queueFactory = deps.queueFactory || createQueue;
   const windowLauncherFactory = deps.windowLauncherFactory || createWindowLauncher;
+  const terminalLauncherFactory = deps.terminalLauncherFactory || createTerminalLauncher;
   const windowPauseApi = deps.windowPauseApi || windowPause;
   const launchFn = deps.launchFn || buildLaunch;
   const ptyModule = deps.ptyModule || pty;
@@ -79,6 +81,10 @@ async function createDaemon({ deps = {} } = {}) {
     log,
     isPaused: () => windowPauseApi.isPaused(pathsApi.WINDOW_PAUSE),
   });
+
+  // 手机建群的首选：在电脑上开一个终端标签页跑 fb attach，看起来就是原生终端。
+  // 桌面窗口（Electron）退居其后：只有终端开不出来时才拉起它。
+  const terminalLauncher = terminalLauncherFactory({ config, root: pathsApi.ROOT, log });
 
   let manager = null;
 
@@ -172,8 +178,17 @@ async function createDaemon({ deps = {} } = {}) {
     ipc,
     hooksDir: pathsApi.HOOKS,
     getProjects: getProjectsFn,
-    // 窗口在线时 Ipc 广播已经会让它自己弹出来；只有离线才需要 daemon 亲自拉起进程。
-    onSessionCreated: (record) => windowLauncher.launch(record.id, ipc.clientCount()),
+    // 电脑自己新建的会话（选择器里点的）：用户就在窗口跟前，什么都不用弹。
+    // 手机建群的：优先开终端标签页；开不出来（没装 Windows Terminal / 打包版没有入口）
+    // 再退回原来的桌面窗口兜底——窗口在线时 IPC 广播会让它自己弹出来，离线才需要拉起进程。
+    onSessionCreated: (record, source) => {
+      if (source === 'pc') return;
+      if (config.terminalAutoOpen !== false) {
+        const res = terminalLauncher.open(record);
+        if (!res || res.opened || res.reason === 'disabled') return;
+      }
+      windowLauncher.launch(record.id, ipc.clientCount());
+    },
     createPtySession: (opts) => ptySessionFactory({
       ...opts,
       launch: (session) => launchFn({

@@ -108,7 +108,10 @@ function buildXml({ sid, vbsPath }) {
     '    <Principal id="Author">',
     `      <UserId>${escapeXml(sid)}</UserId>`,
     '      <LogonType>InteractiveToken</LogonType>',
-    '      <RunLevel>LeastPrivilege</RunLevel>',
+    // HighestAvailable：账号是管理员时守护进程及其拉起的 claude/codex 直接提权。
+    // 用户明确要求手机端下发的任务要有管理员权限——权限边界本来就在「谁能给机器人发消息」，
+    // 这里只是让进程自身的完整性级别跟上，不再被 UAC 拦在普通用户权限。
+    '      <RunLevel>HighestAvailable</RunLevel>',
     '    </Principal>',
     '  </Principals>',
     // 这里沿用 Windows 导出任务的标准 Settings 集合；多出的项都是默认值，

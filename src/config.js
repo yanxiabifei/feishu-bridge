@@ -27,6 +27,11 @@ const DEFAULTS = {
   windowExe: '',
   // 窗口离线时手机建群要不要自动拉起它；关掉就只剩 IPC 广播，不弹任何窗口
   windowAutoLaunch: true,
+  // 手机建群时在电脑上开一个 Windows Terminal 标签页（跑 fb attach），优先于桌面窗口。
+  // 关掉就退回桌面窗口；两者都关就只剩 IPC 广播。
+  terminalAutoOpen: true,
+  // wt.exe 的路径；留空按「Store 别名目录 > PATH」自动找
+  terminalExe: '',
 };
 
 function loadConfig(file) {

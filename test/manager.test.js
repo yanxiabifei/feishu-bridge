@@ -1947,22 +1947,23 @@ test('启动恢复时，已结束的旧记录连同 hook 文件一起清掉', as
   assert.ok(removed.includes(path.join('D:/hooks', 'smx_closed.hook.json')), `没删：${JSON.stringify(removed)}`);
 });
 
-test('onSessionCreated：手机建群后回调一次，带会话记录', async () => {
+test('onSessionCreated：手机建群后回调一次，带会话记录和 source=phone', async () => {
   const seen = [];
-  const { manager } = setup({ onSessionCreated: (rec) => { seen.push(rec); } });
+  const { manager } = setup({ onSessionCreated: (rec, source) => { seen.push([rec, source]); } });
   const rec = await manager.createFromPhone({ chatId: 'oc_1', chatName: '卡牌', text: '卡牌 加个技能' });
 
   assert.strictEqual(seen.length, 1);
-  assert.strictEqual(seen[0].id, rec.id);
-  assert.strictEqual(seen[0].chatId, 'oc_1');
+  assert.strictEqual(seen[0][0].id, rec.id);
+  assert.strictEqual(seen[0][0].chatId, 'oc_1');
+  assert.strictEqual(seen[0][1], 'phone');
 });
 
-test('onSessionCreated：电脑新建会话也会回调', async () => {
+test('onSessionCreated：电脑新建会话也回调，source=pc', async () => {
   const seen = [];
-  const { manager } = setup({ onSessionCreated: (rec) => { seen.push(rec.id); } });
+  const { manager } = setup({ onSessionCreated: (rec, source) => { seen.push([rec.id, source]); } });
   const rec = await manager.createFromPc({ cwd: 'D:/card' });
 
-  assert.deepStrictEqual(seen, [rec.id]);
+  assert.deepStrictEqual(seen, [[rec.id, 'pc']]);
 });
 
 test('onSessionCreated：回调同步抛错只记 warn，会话照建', async () => {

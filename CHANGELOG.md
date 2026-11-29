@@ -2,6 +2,23 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.3.7] - 2026-11-29
+
+### 新增
+
+- **电脑上原样接入：手机建群自动开 Windows Terminal 标签页。** 标签页标题 `feishu · <别名>`，里面跑 `node bin/fb.js attach <会话ID>`——它不是渲染器，PTY 的字节直接写进终端、键盘原样转成 `input`，看上去和直接开一个 `claude` 完全一样，只是进程在 daemon 手里。`Ctrl+]` 退出终端但**不结束会话**；关掉标签页也只是客户端断开，`fb attach` 随时接回。重放逻辑直接复用 `app/lib/sessionFeed.js`，和 Electron 窗口共用一套归约（先丢弃 `replay` 前的 `data`，收到快照写 RIS 再整屏写入）。
+- **`bin/fb.js` 命令行**：`fb list` 列出会话，`fb attach <完整ID|唯一前缀(≥4位)|别名>` 接进当前终端；找不到会话、daemon 不在、中途断线都给中文提示和退出码，不静默。
+- **`src/terminalLaunch.js`**：`wt.exe -w 0 new-tab --title … -d <cwd> -- <node> bin/fb.js attach <id>`，detached + unref。找 `wt.exe` 的次序是 `config.terminalExe` → Store 别名目录 → `PATH`；开不出来记 `terminal.open_skipped`（`no_exe` / `no_entry` / `error`）并退回桌面窗口。
+- **守护进程计划任务提权**：`scripts/autostart.js` 注册的 `FeishuBridge.Daemon` 改用 `<RunLevel>HighestAvailable</RunLevel>`。账号是管理员时 daemon 及其拉起的 claude/codex、窗口、终端都跑在管理员权限下。**这让「手机消息」直接等于「管理员命令」**，README 和 `docs/architecture.md` 已写明边界与退回 `LeastPrivilege` 的方法。
+
+### 变更
+
+- 手机建群的分流改为 `onSessionCreated(record, source)`：`phone` 开终端标签页，`pc` 什么都不弹；`terminalAutoOpen:false` 退回 0.3.4 的行为（离线拉起 Electron 窗口）。`windowAutoLaunch` 只在退回分支里继续生效。
+- Electron 窗口降为兜底界面，但**窗口在线时仍会随广播自己弹出**（未做抑制，需改广播协议，收益不抵风险）。两个界面看同一块屏、输入哪边都行；只想留终端就关掉托盘窗口。`docs/architecture.md`、`docs/faq.md`、README 均已说明。
+- `state/config.json` 新增 `terminalExe`（默认空，按别名目录/PATH 找）和 `terminalAutoOpen`（默认 `true`）。
+- 文档：README / README.en.md 第 2、4 步重写并加管理员权限警告；`docs/faq.md` 新增「电脑终端」一节（没弹标签页、怎么退出、为何没有回滚历史、权限分窗、窗口同时弹）；`docs/acceptance.md` 新增第 14 条与 🅒 标记，第 1、3、13 条同步调整。
+- 测试用例 617 个（较 0.3.6 新增 33 个：`terminalLaunch` 13、`fb` 18、daemon/manager/autostart 分流与提权断言各若干），离线约 9 秒。
+
 ## [0.3.6] - 2026-11-29
 
 ### 修复

@@ -124,7 +124,9 @@ test('buildXml 生成登录触发的任务计划 XML', () => {
   assert.ok(xml.includes('LogonTrigger'));
   assert.ok(xml.includes(`<UserId>${sid}</UserId>`));
   assert.ok(xml.includes('InteractiveToken'));
-  assert.ok(xml.includes('LeastPrivilege'));
+  // 手机端下发的任务要管理员权限，登录任务必须用 HighestAvailable 提权
+  assert.ok(xml.includes('<RunLevel>HighestAvailable</RunLevel>'));
+  assert.ok(!xml.includes('LeastPrivilege'));
   assert.ok(xml.includes('IgnoreNew'));
   assert.ok(xml.includes('PT0S'));
   assert.ok(xml.includes('<Hidden>true</Hidden>'));
