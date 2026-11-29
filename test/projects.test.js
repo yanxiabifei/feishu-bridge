@@ -5,12 +5,14 @@ const os = require('node:os');
 const path = require('node:path');
 const { loadProjects, renameAlias } = require('../src/projects');
 
-function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'fb-proj-'));
+function tmpDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-proj-'));
+  if (t) t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 
-test('文件不存在时返回空别名与传入的默认目录', () => {
-  const r = loadProjects({ file: path.join(tmpDir(), 'none.json'), defaultCwd: 'D:/w' });
+test('文件不存在时返回空别名与传入的默认目录', (t) => {
+  const r = loadProjects({ file: path.join(tmpDir(t), 'none.json'), defaultCwd: 'D:/w' });
   assert.deepStrictEqual(r, { aliases: {}, default: 'D:/w' });
 });
 
