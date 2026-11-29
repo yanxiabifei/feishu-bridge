@@ -11,6 +11,7 @@ const { createSessionFeed } = require('../app/lib/sessionFeed');
 const DETACH_KEY = 0x1d; // Ctrl+]：退出当前终端，但不结束会话
 
 const HELP = `用法：
+  fb new                           在当前目录新建一个 Claude Code 会话并接管
   fb attach <会话ID|ID前缀|别名>   把会话接到当前终端（Ctrl+] 退出）
   fb list                          列出会话
   fb <目标>                        等价于 fb attach <目标>
@@ -36,6 +37,7 @@ function parseArgs(argv) {
   const [cmd, ...rest] = argv;
   if (!cmd || cmd === 'list' || cmd === 'ls') return { cmd: 'list' };
   if (cmd === 'help' || cmd === '-h' || cmd === '--help') return { cmd: 'help' };
+  if (cmd === 'new') return { cmd: 'new' }; // 只留一个入口：当前目录 + Claude，不加参数
   if (cmd === 'attach') {
     const target = rest.find((a) => !a.startsWith('-'));
     if (!target) return { cmd: 'attach', error: '缺少会话：fb attach <会话ID|别名>' };
@@ -78,6 +80,7 @@ function run({
   stdin = process.stdin,
   stdout = process.stdout,
   exit = (code) => process.exit(code),
+  cwd = process.cwd(),
   fsApi = fs,
 } = {}) {
   const parsed = parseArgs(argv);
@@ -141,13 +144,21 @@ function run({
       return true;
     }
 
-    ws.on('open', () => send({ type: 'list' }));
+    // new：让守护进程连同飞书群一起建出来，回包后立刻接管（和 attach 后半段一致）
+    ws.on('open', () => send(parsed.cmd === 'new' ? { type: 'create', cwd } : { type: 'list' }));
 
     ws.on('message', (data) => {
       let msg;
       try { msg = JSON.parse(String(data)); } catch { return; }
 
       if (!resolved) {
+        if (msg.type === 'session' && msg.replyTo === 'create' && parsed.cmd === 'new' && msg.session && msg.session.id) {
+          resolved = msg.session;
+          enterRaw();
+          send(feed.select(resolved.id));
+          sendResize();
+          return;
+        }
         if (msg.type === 'sessions') {
           if (parsed.cmd === 'list') { finish(0, formatList(msg.list)); return; }
           const found = pickSession(msg.list, parsed.target);
@@ -158,7 +169,11 @@ function run({
           sendResize();
           return;
         }
-        if (msg.type === 'error') { finish(1, `接入失败：${String(msg.message || '未知错误')}`); return; }
+        if (msg.type === 'error') {
+          const prefix = parsed.cmd === 'new' ? '新建会话失败' : '接入失败';
+          finish(1, `${prefix}：${String(msg.message || '未知错误')}`);
+          return;
+        }
         return;
       }
 
@@ -181,7 +196,7 @@ function run({
     // 尺寸随时可能变（拖窗口、切标签），不依赖「接上时」那一刻
     if (typeof stdout.on === 'function') stdout.on('resize', sendResize);
 
-    if (parsed.cmd === 'attach' && typeof stdin.on === 'function') {
+    if ((parsed.cmd === 'attach' || parsed.cmd === 'new') && typeof stdin.on === 'function') {
       stdin.on('data', (chunk) => {
         if (!resolved) return;   // 还没接上，期间的按键不往 PTY 里灌
         const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));

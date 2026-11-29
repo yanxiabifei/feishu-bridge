@@ -19,8 +19,12 @@
     "remote-terminal"
   ],
   "main": "app/main.js",
+  "bin": {
+    "fb": "bin/fb.js"
+  },
   "scripts": {
     "start": "node bin/daemon.js",
+    "shortcut": "node scripts/make-shortcut.js",
     "window": "electron .",
     "setup": "node bin/setup.js",
     "autostart": "node scripts/autostart.js",

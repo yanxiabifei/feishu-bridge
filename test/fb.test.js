@@ -69,6 +69,7 @@ function attach(opts) {
     stdin,
     stdout,
     exit: false,
+    cwd: opts.cwd,
     fsApi: opts.fsApi || fakeFs('{}'),
   });
   return { ws, stdin, stdout, p };
@@ -90,6 +91,11 @@ test('parseArgs：attach 缺目标报错，裸 ID 等价 attach', () => {
   assert.deepStrictEqual(parseArgs(['attach', 'smx_1']), { cmd: 'attach', target: 'smx_1' });
   assert.deepStrictEqual(parseArgs(['smx_1']), { cmd: 'attach', target: 'smx_1' });
   assert.deepStrictEqual(parseArgs(['attach', '--', 'smx_1']), { cmd: 'attach', target: 'smx_1' });
+});
+
+test('parseArgs：new 只认命令本身，多余参数一律忽略', () => {
+  assert.deepStrictEqual(parseArgs(['new']), { cmd: 'new' });
+  assert.deepStrictEqual(parseArgs(['new', 'D:/x', '--agent', 'codex']), { cmd: 'new' });
 });
 
 test('readEndpoint：缺失/坏 JSON/缺字段都返回 null', () => {
@@ -235,13 +241,42 @@ test('run attach：daemon 回 error 时原样报出来', async () => {
   assert.ok(stdout.text().includes('接入失败：会话不存在'));
 });
 
-test('run attach：守护进程中途断开要明确告知', async () => {
-  const { ws, stdout, p } = attach({ argv: ['attach', 'smx_1'] });
+test('run new：先建会话再接管，建完直接进 raw 转发键盘', async () => {
+  const stdin = fakeStdin({ isTTY: true });
+  const { ws, stdout, p } = attach({ argv: ['new'], cwd: 'D:\\工作\\demo', stdin });
   ws.emit('open');
-  ws.message({ type: 'sessions', list: [{ id: 'smx_1' }] });
 
-  ws.emit('close');
+  assert.deepStrictEqual(ws.sent, [{ type: 'create', cwd: 'D:\\工作\\demo' }]);
+
+  // 别的会话的状态广播可能先到，不能当成新建结果接管
+  ws.message({ type: 'session', session: { id: 's_other', status: 'running' } });
+  assert.deepStrictEqual(ws.sent, [{ type: 'create', cwd: 'D:\\工作\\demo' }]);
+
+  ws.message({
+    type: 'session',
+    replyTo: 'create',
+    session: { id: 's_new', alias: 'demo', status: 'idle' },
+  });
+  assert.deepStrictEqual(ws.sent, [
+    { type: 'create', cwd: 'D:\\工作\\demo' },
+    { type: 'attach', sessionId: 's_new' },
+    { type: 'resize', sessionId: 's_new', cols: 120, rows: 30 },
+  ]);
+  assert.strictEqual(stdin.rawModes.at(-1), true);
+
+  ws.message({ type: 'replay', sessionId: 's_new', data: '整屏快照' });
+  assert.strictEqual(stdout.text(), '\x1bc整屏快照');
+
+  stdin.emit('data', Buffer.from('打一行字'));
+  assert.deepStrictEqual(ws.sent.at(-1), { type: 'input', sessionId: 's_new', data: '打一行字' });
+});
+
+test('run new：建不起来时报出原因并退出 1', async () => {
+  const { ws, stdout, p } = attach({ argv: ['new'], cwd: 'D:\\不存在' });
+  ws.emit('open');
+  ws.message({ type: 'error', message: '目录不存在：D:\\不存在' });
 
   assert.strictEqual(await p, 1);
-  assert.ok(stdout.text().includes('与守护进程的连接已断开'));
+  assert.ok(stdout.text().includes('新建会话失败：目录不存在：D:\\不存在'));
+  assert.ok(ws.closed);
 });
