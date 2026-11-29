@@ -40,6 +40,10 @@ function makeDeps(over = {}) {
     onDisbanded: async (a) => { calls.manager.push(['onDisbanded', a]); },
     onBotRemoved: async (a) => { calls.manager.push(['onBotRemoved', a]); },
     closeSession: async (a, b) => { calls.manager.push(['closeSession', a, b]); },
+    deleteSession: async (a) => {
+      calls.manager.push(['deleteSession', a]);
+      return { ok: true, disbanded: true, message: '已删除会话「卡牌」，飞书群已解散。' };
+    },
     restoreAll: async () => { calls.order.push('restoreAll'); },
     shutdown: async () => { calls.order.push('shutdown'); },
     tick: async () => { calls.order.push('tick'); },
@@ -193,11 +197,25 @@ test('PTY 工厂：launch 拿到 hook 路径，spawn / 屏幕 / 队列逐个透�
   assert.ok(wrapped.ptyFactory('codex.js', ['--x'], { cwd: 'D:/w' }));
   assert.deepStrictEqual(calls.spawnArgs, ['codex.js', ['--x'], { cwd: 'D:/w' }]);
   assert.deepStrictEqual(wrapped.screenFactory({ cols: 120, rows: 30 }), { fake: true });
-  assert.deepStrictEqual(calls.screenArgs, { cols: 120, rows: 30 });
+  assert.deepStrictEqual(calls.screenArgs, { cols: 120, rows: 30, scrollback: 1000 });
 
   assert.strictEqual(wrapped.queueFactory, deps.queueFactory);
   assert.deepStrictEqual(wrapped.queueFactory({ limit: 7 }), { fake: true });
   assert.deepStrictEqual(calls.queueArgs, { limit: 7 });
+});
+
+test('屏幕历史缓冲跟 attachScrollback 对齐：至少 1000，最多 5000', async () => {
+  for (const [configured, expected] of [[5000, 5000], [99999, 5000], [0, 1000]]) {
+    const { deps, calls } = makeDeps({
+      loadConfigFn: () => ({ ...CONFIG, attachScrollback: configured }),
+    });
+    await createDaemon({ deps });
+    const wrapped = calls.managerOpts.createPtySession({
+      session: { id: 's1', agent: 'claude', cwd: 'D:/w' }, onEvent() {}, queueLimit: 20,
+    });
+    wrapped.screenFactory({ cols: 120, rows: 30 });
+    assert.strictEqual(calls.screenArgs.scrollback, expected, `attachScrollback=${configured}`);
+  }
 });
 
 test('手机文本：私聊进总控面板，群聊必须 @，占位符被剥掉', async () => {
@@ -431,6 +449,59 @@ test('IPC attach：先回会话记录，再回屏幕快照（镜像窗口靠它�
   h.ipc.handlers.onClientMessage({ type: 'attach', sessionId: 'nope' }, ws);
   assert.deepStrictEqual(h.calls.sent.at(-1).obj, {
     type: 'error', message: '会话不存在', sessionId: 'nope', replyTo: 'attach',
+  });
+});
+
+test('IPC attach：scrollback 归一化后传给 replayFor，电脑终端才拿得到历史', async () => {
+  const h = makeDeps();
+  await createDaemon({ deps: h.deps });
+  const ws = { fake: true };
+  h.manager.list = () => [{ id: 's1' }];
+  const seen = [];
+  h.manager.replayFor = (id, opts) => { seen.push([id, opts]); return ''; };
+
+  h.ipc.handlers.onClientMessage({ type: 'attach', sessionId: 's1', scrollback: true }, ws);
+  h.ipc.handlers.onClientMessage({ type: 'attach', sessionId: 's1', scrollback: 20 }, ws);
+  h.ipc.handlers.onClientMessage({ type: 'attach', sessionId: 's1', scrollback: 99999 }, ws);
+  h.ipc.handlers.onClientMessage({ type: 'attach', sessionId: 's1' }, ws);
+
+  assert.deepStrictEqual(seen, [
+    ['s1', { scrollback: 1000 }],   // true → 配置默认 1000（CONFIG 没写，走兜底）
+    ['s1', { scrollback: 20 }],
+    ['s1', { scrollback: 5000 }],   // 上限 5000，别让一次 attach 重放几万行
+    ['s1', { scrollback: 0 }],      // 窗口默认不要历史
+  ]);
+});
+
+test('IPC delete：走 deleteSession，回包带 replyTo 让 fb 认领', async () => {
+  const h = makeDeps();
+  await createDaemon({ deps: h.deps });
+  const ws = { fake: true };
+  h.manager.deleteSession = async (id) => ({ ok: true, disbanded: false, message: `删了 ${id}，群还在` });
+
+  h.ipc.handlers.onClientMessage({ type: 'delete', sessionId: 's1' }, ws);
+  await new Promise((r) => setImmediate(r));
+
+  assert.deepStrictEqual(h.calls.sent.at(-1).obj, {
+    type: 'deleted',
+    sessionId: 's1',
+    replyTo: 'delete',
+    ok: true,
+    disbanded: false,
+    message: '删了 s1，群还在',
+  });
+});
+
+test('IPC delete：管理器抛异常时回 error，不让连接挂着', async () => {
+  const h = makeDeps();
+  await createDaemon({ deps: h.deps });
+  h.manager.deleteSession = async () => { throw new Error('删不动'); };
+
+  h.ipc.handlers.onClientMessage({ type: 'delete', sessionId: 's1' }, { fake: true });
+  await new Promise((r) => setImmediate(r));
+
+  assert.deepStrictEqual(h.calls.sent.at(-1).obj, {
+    type: 'error', message: '删不动', sessionId: 's1', replyTo: 'delete',
   });
 });
 

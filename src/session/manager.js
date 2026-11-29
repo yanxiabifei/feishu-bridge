@@ -641,9 +641,11 @@ function createManager({
     }
   }
 
-  async function closeSession(sessionId, { reason = 'closed', notify = false } = {}) {
+  async function closeSession(sessionId, {
+    reason = 'closed', notify = false, disband = config.autoDisband,
+  } = {}) {
     const record = store.get(sessionId);
-    if (!record) return;
+    if (!record) return { ok: false, message: '会话不存在' };
 
     const ps = sessions.get(sessionId);
     sessions.delete(sessionId);
@@ -677,11 +679,16 @@ function createManager({
         log.warn('会话结束提示发送失败', { chatId: record.chatId, message: String((err && err.message) || err) });
       }
     }
-    if (config.autoDisband && reason !== 'disbanded' && reason !== 'bot-removed') {
+    let disbanded = null;
+    let disbandError = null;
+    if (disband && reason !== 'disbanded' && reason !== 'bot-removed') {
       try {
         await api.disbandChat(record.chatId);
+        disbanded = true;
       } catch (err) {
-        log.warn('解散群失败', { chatId: record.chatId, message: String((err && err.message) || err) });
+        disbanded = false;
+        disbandError = errMessage(err);
+        log.warn('解散群失败', { chatId: record.chatId, message: disbandError });
       }
     }
 
@@ -698,6 +705,28 @@ function createManager({
       removeHookFile(sessionId);
       log.info('session.destroyed', { sessionId, reason });
     }
+    return {
+      ok: true, disbanded, disbandError, chatId: record.chatId,
+      alias: record.alias, chatName: record.chatName,
+    };
+  }
+
+  // 电脑端「删除会话」＝关掉 PTY + 删本地记录 + 解散飞书群。
+  // 群必须解散：否则群里再发一句，未绑定群会被当成新会话复活出来。
+  async function deleteSession(sessionId) {
+    const record = store.get(sessionId);
+    if (!record) return { ok: false, message: '会话不存在' };
+    const label = record.alias || record.chatName || record.id;
+    const res = await closeSession(sessionId, { reason: 'pc-delete', notify: false, disband: true });
+    if (res.disbanded === false) {
+      return {
+        ok: true,
+        disbanded: false,
+        message: `已删除会话「${label}」，但飞书群没解散（${res.disbandError || '未知原因'}）。`
+          + '请手动解散这个群，否则在群里发消息会重新建出一个会话。',
+      };
+    }
+    return { ok: true, disbanded: true, message: `已删除会话「${label}」，飞书群已解散。` };
   }
 
   // 崩溃 / 已停的会话原地重启。hook 文件、--settings、信任标记、--resume
@@ -847,11 +876,11 @@ function createManager({
   }
 
   // 镜像窗口 attach 时补当前画面；会话不活跃（重启后待恢复）就没有画面。
-  function replayFor(sessionId) {
+  function replayFor(sessionId, opts = {}) {
     const ps = sessions.get(sessionId);
     if (!ps || typeof ps.replay !== 'function') return '';
     try {
-      return ps.replay();
+      return ps.replay(opts);
     } catch (err) {
       log.warn('读取屏幕快照失败', { sessionId, message: String((err && err.message) || err) });
       return '';
@@ -1131,6 +1160,7 @@ function createManager({
     onPhoneMessage,
     onHookStop,
     closeSession,
+    deleteSession,
     onDisbanded,
     onBotRemoved,
     onCardAction,

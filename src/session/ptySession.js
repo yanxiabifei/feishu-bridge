@@ -277,9 +277,9 @@ function createPtySession({
   return {
     session, start, submitText, onPcKeys, resize, releaseTurn, kill, pollReady,
     _pollReady: pollReady, _queue: queue,
-    // 镜像窗口 attach 时补画面：屏幕当前的 ANSI 快照
-    replay() {
-      return typeof screen.serialize === 'function' ? screen.serialize() : '';
+    // attach 时补画面：默认只给当前视口；opts.scrollback 让电脑终端连历史一起拿
+    replay(opts = {}) {
+      return typeof screen.serialize === 'function' ? screen.serialize(opts) : '';
     },
     needsConfirm() { return status === 'idle' && !screen.inInputBox(); },
     snapshot() {

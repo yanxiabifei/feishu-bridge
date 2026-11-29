@@ -32,6 +32,8 @@ const DEFAULTS = {
   terminalAutoOpen: true,
   // wt.exe 的路径；留空按「Store 别名目录 > PATH」自动找
   terminalExe: '',
+  // fb attach 回放的历史行数（0 = 只要当前视口）；上限 5000
+  attachScrollback: 1000,
 };
 
 function loadConfig(file) {

@@ -1345,6 +1345,47 @@ test('replayFor：返回活会话的屏幕快照，未知会话/不支持时为�
   assert.strictEqual(manager.replayFor(id), '');
 });
 
+test('replayFor：把 scrollback 选项原样传给 PTY 会话（电脑终端要历史）', async () => {
+  const { manager, spawned } = await started();
+  const id = spawned[0].session.id;
+  const seen = [];
+  spawned[0].replay = (opts) => { seen.push(opts); return 'snapshot'; };
+  assert.strictEqual(manager.replayFor(id, { scrollback: 1000 }), 'snapshot');
+  assert.deepStrictEqual(seen, [{ scrollback: 1000 }]);
+});
+
+test('deleteSession：autoDisband 关着也强制解散群，并删掉本地记录', async () => {
+  const { manager, calls, store, rec } = await started();
+  const res = await manager.deleteSession(rec.id);
+
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.disbanded, true);
+  assert.ok(calls.some((c) => c[0] === 'disbandChat' && c[1] === 'oc_1'));
+  assert.strictEqual(store.get(rec.id), null);
+  assert.ok(res.message.includes('已删除会话'));
+  assert.ok(res.message.includes('飞书群已解散'));
+});
+
+test('deleteSession：解散失败仍然删本地，并明确警告群还在、会复活会话', async () => {
+  const { manager, store, rec } = await started({
+    apiOverrides: { async disbandChat() { throw new Error('权限不足'); } },
+  });
+  const res = await manager.deleteSession(rec.id);
+
+  assert.strictEqual(res.ok, true);
+  assert.strictEqual(res.disbanded, false);
+  assert.strictEqual(store.get(rec.id), null);
+  assert.ok(res.message.includes('权限不足'));
+  assert.ok(res.message.includes('重新建'));
+});
+
+test('deleteSession：会话不存在时直接报错，不去碰飞书', async () => {
+  const { manager, calls } = setup();
+  const res = await manager.deleteSession('nope');
+  assert.deepStrictEqual(res, { ok: false, message: '会话不存在' });
+  assert.ok(!calls.some((c) => c[0] === 'disbandChat'));
+});
+
 test('list：活会话叠加快照，退出后状态为 error', async () => {
   const { manager, spawned, rec } = await started();
   const live = manager.list().find((s) => s.id === rec.id);

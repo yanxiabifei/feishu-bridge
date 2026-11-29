@@ -42,9 +42,10 @@
 - 它和 Electron 窗口一样是纯 IPC 客户端，但**不渲染**：PTY 的字节原样写进终端，键盘原样转成 `input`。所以看上去和直接开一个 `claude` 完全一样，只是进程其实在 daemon 手里。
 - 重放和排序直接复用 `app/lib/sessionFeed.js`——和窗口共用一套逻辑，行为不会跑偏：先丢弃 `replay` 之前到达的 `data`，收到快照时写 RIS（`\x1bc`，等价于 xterm 的 `term.reset()`）再整屏写入。
 - `Ctrl+]`（`0x1d`）退出终端，只 `detach` 不结束会话，会话继续在后台跑、手机照常收发。
-- 关掉标签页或终端崩了，只是这个客户端断开；daemon 和 PTY 不受影响，重新 `fb attach` 接回去即可。注意 `replay` 只有当前屏幕快照，**没有回滚历史**，重连后往上翻不到断线前的输出。
-- `fb list` 列出会话；目标可以写完整 ID、唯一 ID 前缀（≥4 位）或别名（忽略大小写）。
+- 关掉标签页或终端崩了，只是这个客户端断开；daemon 和 PTY 不受影响，重新 `fb attach` 接回去即可。`fb attach` 会连历史一起回放（`attachScrollback`，默认 1000 行），往上翻能看到断线前的输出；Electron 窗口仍只要当前视口，靠 `attach` 消息里的 `scrollback` 字段区分。
+- `fb list` 列出会话；目标可以写完整 ID、唯一 ID 前缀（≥4 位）或别名（忽略大小写）。列表带群名列（`chatName`），并提示删除用法。
 - `fb new` 在当前目录新建一个 Claude Code 会话并直接接管，等价于「先建再 attach」；`create` 请求带上 `replyTo: 'create'`，客户端靠它从广播里认出这次新建的记录。
+- `fb delete [目标]`（别名 `fb rm`）删除会话：停掉 PTY、删本地记录、**解散飞书群**，三件事等价。不写目标时在终端里列出现有会话，用 `↑/↓` 选、`Enter` 确认、`q` 取消；非交互终端必须写目标。默认还要输入 `y` 确认，`-y` 跳过；解散失败也会删本地记录，但会明确警告「群还在，发消息会重新建出会话」。会话被手机解散、机器人被移出或在本机删除时，接在上面的终端会自动退出并给出原因。
 - `npm run shortcut` 在桌面写一个「飞书桥」快捷方式，直接 `wt new-tab --title 飞书桥 -d ~/feishu-workspace -- node bin/fb.js new`，不绕窗口。
 - 手机建群时以 `detached` 方式由 daemon 经 `src/terminalLaunch.js` 拉起：`wt.exe -w 0 new-tab --title "feishu · <别名>" -d <cwd> -- node bin/fb.js attach <id>`。`-w 0` 表示复用最近使用的终端窗口；终端没开过就是新窗口。
 
@@ -108,6 +109,7 @@
 - `ipcPort`: `47831`
 - `terminalExe`: 空（按 Store 别名目录 → `PATH` 找 `wt.exe`；写了就只认这个路径，不存在按「开不出来」处理）
 - `terminalAutoOpen`: `true`（手机建群时开终端标签页；`false` 就什么界面都不弹，需要时自己 `fb attach`）
+- `attachScrollback`: `1000`（`fb attach` 回放的历史行数，0 表示只要当前视口，上限 5000）
 - `windowExe`: 空（打包版首次运行时把 `process.execPath` 写进来；开发模式留空，退回 `node_modules/electron`）
 - `windowAutoLaunch`: 已退役（旧版窗口兜底开关，守护进程不再读取；留着只为兼容旧配置文件）
 
@@ -138,7 +140,7 @@ scripts/    autostart（计划任务）、check-logs
 ## 开发
 
 ```bash
-npm test            # 622 个用例，离线，约 9 秒
+npm test            # 638 个用例，离线，约 9 秒
 npm run test:e2e    # 离线端到端（假 agent，不需要真 claude）
 ```
 

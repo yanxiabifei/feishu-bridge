@@ -27,6 +27,18 @@ const DEFAULT_DEGRADED_SWEEP_MS = 5000;
 
 const errText = (err) => String((err && err.message) || err);
 
+// attach 回放：true 表示「按配置的默认行数」，数字按原值，统一夹在 0..5000。
+// 上限是防止一次接入把几万行历史塞进终端。
+const MAX_ATTACH_SCROLLBACK = 5000;
+function normalizeScrollback(value, configured = 1000) {
+  let n;
+  if (value === true) n = Number(configured);
+  else if (value === false || value === undefined || value === null) n = 0;
+  else n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(MAX_ATTACH_SCROLLBACK, Math.floor(n));
+}
+
 async function createDaemon({ deps = {} } = {}) {
   const pathsApi = deps.pathsApi || paths;
   const logger = deps.logger || createLogger;
@@ -50,6 +62,8 @@ async function createDaemon({ deps = {} } = {}) {
   const log = deps.log || logger({ dir: pathsApi.LOGS });
 
   const config = loadConfigFn(pathsApi.CONFIG);
+  // 回放的历史只能来自 headless 屏幕的缓冲：保留量跟 attachScrollback 对齐（至少 1000）
+  const screenScrollback = Math.max(1000, normalizeScrollback(config.attachScrollback, 1000));
   const secretStore = secretStoreFactory({ file: pathsApi.SECRET, log });
   const appSecret = secretStore.load();
   if (!config.appId || !appSecret) throw new Error('缺少飞书凭据：先运行 npm run setup');
@@ -100,7 +114,14 @@ async function createDaemon({ deps = {} } = {}) {
       // 先回记录、再回画面快照。客户端在收到 replay 之前收到的实时 data 一律丢弃，
       // 之后到达的 data 在 replay 之后，顺序上不会重放。
       ipc.send(ws, { type: 'session', session: found });
-      ipc.send(ws, { type: 'replay', sessionId: msg.sessionId, data: manager.replayFor(msg.sessionId) });
+      // 窗口不带 scrollback（只要当前视口），电脑终端要历史才传 true/行数
+      ipc.send(ws, {
+        type: 'replay',
+        sessionId: msg.sessionId,
+        data: manager.replayFor(msg.sessionId, {
+          scrollback: normalizeScrollback(msg.scrollback, config.attachScrollback),
+        }),
+      });
       return;
     }
     if (type === 'input') { manager.onPcKeys({ sessionId: msg.sessionId, data: msg.data }); return; }
@@ -115,6 +136,15 @@ async function createDaemon({ deps = {} } = {}) {
     if (type === 'close') {
       manager.closeSession(msg.sessionId, { reason: '窗口关闭', notify: true })
         .catch((err) => log.warn('关闭会话失败', { sessionId: msg.sessionId, message: errText(err) }));
+      return;
+    }
+    if (type === 'delete') {
+      // 电脑端删除 = 停 PTY + 删本地记录 + 解散飞书群；群不解散会被下一条消息复活
+      manager.deleteSession(msg.sessionId)
+        .then((res) => ipc.send(ws, { type: 'deleted', sessionId: msg.sessionId, replyTo: 'delete', ...res }))
+        .catch((err) => ipc.send(ws, {
+          type: 'error', message: errText(err), sessionId: msg.sessionId, replyTo: 'delete',
+        }));
       return;
     }
     if (type === 'restart') {
@@ -183,7 +213,7 @@ async function createDaemon({ deps = {} } = {}) {
         claudeJsonPath: pathsApi.CLAUDE_JSON,
       }),
       ptyFactory: (file, args, o) => ptyModule.spawn(file, args, o),
-      screenFactory: ({ cols, rows }) => screenFactory({ cols, rows }),
+      screenFactory: ({ cols, rows }) => screenFactory({ cols, rows, scrollback: screenScrollback }),
       queueFactory,
       log,
     }),

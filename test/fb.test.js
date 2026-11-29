@@ -98,6 +98,14 @@ test('parseArgs：new 只认命令本身，多余参数一律忽略', () => {
   assert.deepStrictEqual(parseArgs(['new', 'D:/x', '--agent', 'codex']), { cmd: 'new' });
 });
 
+test('parseArgs：delete/rm 认目标与 -y/--yes；不写目标也合法，进交互选择', () => {
+  assert.deepStrictEqual(parseArgs(['delete', 'smx_1']), { cmd: 'delete', target: 'smx_1', yes: false });
+  assert.deepStrictEqual(parseArgs(['rm', 'smx_1', '-y']), { cmd: 'delete', target: 'smx_1', yes: true });
+  assert.deepStrictEqual(parseArgs(['delete', '--yes', 'smx_1']), { cmd: 'delete', target: 'smx_1', yes: true });
+  assert.deepStrictEqual(parseArgs(['delete']), { cmd: 'delete', target: null, yes: false });
+  assert.deepStrictEqual(parseArgs(['delete', '-y']), { cmd: 'delete', target: null, yes: true });
+});
+
 test('readEndpoint：缺失/坏 JSON/缺字段都返回 null', () => {
   assert.strictEqual(readEndpoint('x', fakeFs(new Error('ENOENT'))), null);
   assert.strictEqual(readEndpoint('x', fakeFs('{oops')), null);
@@ -127,12 +135,16 @@ test('pickSession：精确 ID > 别名（忽略大小写）> 唯一前缀', () =
   assert.strictEqual(pickSession(null, 'x'), null);
 });
 
-test('formatList：空列表给一句人话，有内容按 tab 分列', () => {
+test('formatList：空列表给一句人话，有内容按 tab 分列并带删除提示', () => {
   assert.strictEqual(formatList([]), '没有正在跑的会话。');
-  const text = formatList([{ id: 's_1', alias: '卡牌', status: 'running', agent: 'claude', cwd: 'D:\\card' }]);
-  assert.ok(text.includes('s_1\t卡牌\trunning\tclaude\tD:\\card'));
+  const text = formatList([{
+    id: 's_1', alias: '卡牌', status: 'running', agent: 'claude', cwd: 'D:\\card', chatName: '卡牌 · 11-29',
+  }]);
+  assert.ok(text.includes('s_1\t卡牌\trunning\tclaude\tD:\\card\t卡牌 · 11-29'));
+  assert.ok(text.includes('群名'));
+  assert.ok(text.includes('fb delete'));
   const noAlias = formatList([{ id: 's_2', cwd: 'D:\\work\\demo' }]);
-  assert.ok(noAlias.includes('s_2\tdemo\t-\t-\tD:\\work\\demo'));
+  assert.ok(noAlias.includes('s_2\tdemo\t-\t-\tD:\\work\\demo\t-'));
 });
 
 test('run help：直接打印用法，不连守护进程', async () => {
@@ -167,7 +179,7 @@ test('run attach：先 attach 再从快照清屏写入，之后的实时输出�
 
   assert.deepStrictEqual(ws.sent, [
     { type: 'list' },
-    { type: 'attach', sessionId: 'smx_1' },
+    { type: 'attach', sessionId: 'smx_1', scrollback: true },
     { type: 'resize', sessionId: 'smx_1', cols: 120, rows: 30 },
   ]);
 
@@ -259,7 +271,7 @@ test('run new：先建会话再接管，建完直接进 raw 转发键盘', async
   });
   assert.deepStrictEqual(ws.sent, [
     { type: 'create', cwd: 'D:\\工作\\demo' },
-    { type: 'attach', sessionId: 's_new' },
+    { type: 'attach', sessionId: 's_new', scrollback: true },
     { type: 'resize', sessionId: 's_new', cols: 120, rows: 30 },
   ]);
   assert.strictEqual(stdin.rawModes.at(-1), true);
@@ -278,5 +290,130 @@ test('run new：建不起来时报出原因并退出 1', async () => {
 
   assert.strictEqual(await p, 1);
   assert.ok(stdout.text().includes('新建会话失败：目录不存在：D:\\不存在'));
+  assert.ok(ws.closed);
+});
+
+test('run delete：先确认，y 后才发 delete，成功打印 daemon 的结果', async () => {
+  const stdin = fakeStdin({ isTTY: true });
+  const { ws, stdout, p } = attach({ argv: ['delete', '卡牌'], stdin });
+  ws.emit('open');
+  ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌', chatName: '卡牌 · 11-29' }] });
+
+  assert.ok(stdout.text().includes('删除会话「卡牌」'));
+  assert.deepStrictEqual(ws.sent, [{ type: 'list' }], '确认之前不能删');
+
+  stdin.emit('data', Buffer.from('y\n'));
+  assert.deepStrictEqual(ws.sent.at(-1), { type: 'delete', sessionId: 'smx_1', replyTo: 'delete' });
+
+  ws.message({
+    type: 'deleted',
+    sessionId: 'smx_1',
+    replyTo: 'delete',
+    ok: true,
+    disbanded: true,
+    message: '已删除会话「卡牌」，飞书群已解散。',
+  });
+  assert.strictEqual(await p, 0);
+  assert.ok(stdout.text().includes('飞书群已解散'));
+  assert.ok(ws.closed);
+});
+
+test('run delete：-y 跳过确认；回车/否取消时不发 delete', async () => {
+  const yes = attach({ argv: ['delete', 'smx_1', '-y'] });
+  yes.ws.emit('open');
+  yes.ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  assert.deepStrictEqual(yes.ws.sent.at(-1), { type: 'delete', sessionId: 'smx_1', replyTo: 'delete' });
+  yes.ws.message({ type: 'deleted', replyTo: 'delete', ok: true, disbanded: true, message: '删了' });
+  assert.strictEqual(await yes.p, 0);
+
+  const stdin = fakeStdin({ isTTY: true });
+  const no = attach({ argv: ['delete', '卡牌'], stdin });
+  no.ws.emit('open');
+  no.ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  stdin.emit('data', Buffer.from('\n'));
+  assert.strictEqual(await no.p, 0);
+  assert.ok(no.stdout.text().includes('已取消'));
+  assert.deepStrictEqual(no.ws.sent, [{ type: 'list' }]);
+});
+
+test('run delete：解散失败也删本地，把警告原样打给用户', async () => {
+  const { ws, stdout, p } = attach({ argv: ['delete', 'smx_1', '-y'] });
+  ws.emit('open');
+  ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  ws.message({
+    type: 'deleted',
+    replyTo: 'delete',
+    ok: true,
+    disbanded: false,
+    message: '已删除会话「卡牌」，但飞书群没解散（权限不足）。',
+  });
+  assert.strictEqual(await p, 0);
+  assert.ok(stdout.text().includes('飞书群没解散'));
+});
+
+test('run delete：daemon 回 error 时退出 1 并报原因', async () => {
+  const { ws, stdout, p } = attach({ argv: ['delete', 'smx_1', '-y'] });
+  ws.emit('open');
+  ws.message({ type: 'sessions', list: [{ id: 'smx_1' }] });
+  ws.message({ type: 'error', replyTo: 'delete', message: '解散被拒绝' });
+  assert.strictEqual(await p, 1);
+  assert.ok(stdout.text().includes('删除失败：解散被拒绝'));
+});
+
+test('run delete：不写目标时用方向键选会话，选中后照常确认', async () => {
+  const stdin = fakeStdin({ isTTY: true });
+  const { ws, stdout, p } = attach({ argv: ['delete'], stdin });
+  ws.emit('open');
+  ws.message({
+    type: 'sessions',
+    list: [
+      { id: 'smx_1', alias: '卡牌', status: 'idle' },
+      { id: 'smx_2', alias: '草稿', status: 'interrupted' },
+    ],
+  });
+
+  assert.ok(stdout.text().includes('选择要删除的会话'));
+  assert.deepStrictEqual(ws.sent, [{ type: 'list' }], '选之前不能删');
+
+  stdin.emit('data', Buffer.from('\x1b[B'));
+  stdin.emit('data', Buffer.from('\r'));
+  await new Promise((r) => setImmediate(r)); // 菜单选择是异步收尾的
+  assert.ok(stdout.text().includes('删除会话「草稿」'));
+
+  stdin.emit('data', Buffer.from('y\n'));
+  assert.deepStrictEqual(ws.sent.at(-1), { type: 'delete', sessionId: 'smx_2', replyTo: 'delete' });
+  ws.message({ type: 'deleted', replyTo: 'delete', ok: true, disbanded: true, message: '删了' });
+  assert.strictEqual(await p, 0);
+});
+
+test('run delete：不写目标时 q 取消；非交互终端直接报错', async () => {
+  const stdin = fakeStdin({ isTTY: true });
+  const c = attach({ argv: ['delete'], stdin });
+  c.ws.emit('open');
+  c.ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  stdin.emit('data', Buffer.from('q'));
+  assert.strictEqual(await c.p, 0);
+  assert.ok(c.stdout.text().includes('已取消'));
+  assert.deepStrictEqual(c.ws.sent, [{ type: 'list' }]);
+
+  const plain = attach({ argv: ['delete'] });
+  plain.ws.emit('open');
+  plain.ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  assert.strictEqual(await plain.p, 1);
+  assert.ok(plain.stdout.text().includes('非交互终端'));
+});
+
+test('run attach：会话被手机解散/电脑删除时退出终端，不留一个死窗口', async () => {
+  const { ws, stdout, p } = attach({ argv: ['attach', 'smx_1'] });
+  ws.emit('open');
+  ws.message({ type: 'sessions', list: [{ id: 'smx_1', alias: '卡牌' }] });
+  ws.message({ type: 'replay', sessionId: 'smx_1', data: '屏幕' });
+  ws.message({
+    type: 'session',
+    session: { id: 'smx_1', status: 'closed', closedReason: 'disbanded' },
+  });
+
+  assert.strictEqual(await p, 0);
+  assert.ok(stdout.text().includes('飞书群已解散'));
   assert.ok(ws.closed);
 });

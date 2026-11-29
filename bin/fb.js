@@ -14,6 +14,7 @@ const HELP = `用法：
   fb new                           在当前目录新建一个 Claude Code 会话并接管
   fb attach <会话ID|ID前缀|别名>   把会话接到当前终端（Ctrl+] 退出）
   fb list                          列出会话
+  fb delete [会话ID|ID前缀|别名]   删除会话（同时解散飞书群，不可恢复；不写目标就列出来选）
   fb <目标>                        等价于 fb attach <目标>
 `;
 
@@ -43,6 +44,11 @@ function parseArgs(argv) {
     if (!target) return { cmd: 'attach', error: '缺少会话：fb attach <会话ID|别名>' };
     return { cmd: 'attach', target };
   }
+  if (cmd === 'delete' || cmd === 'rm') {
+    const target = rest.find((a) => !a.startsWith('-')) || null;
+    const yes = rest.includes('-y') || rest.includes('--yes');
+    return { cmd: 'delete', target, yes };
+  }
   if (cmd.startsWith('-')) return { cmd: 'help' };
   return { cmd: 'attach', target: cmd };
 }
@@ -67,9 +73,54 @@ function formatList(list) {
   if (!items.length) return '没有正在跑的会话。';
   const rows = items.map((s) => {
     const name = s.alias || (s.cwd ? path.basename(s.cwd) : '') || '-';
-    return `${s.id}\t${name}\t${s.status || '-'}\t${s.agent || '-'}\t${s.cwd || '-'}`;
+    return `${s.id}\t${name}\t${s.status || '-'}\t${s.agent || '-'}\t${s.cwd || '-'}\t${s.chatName || '-'}`;
   });
-  return `会话ID\t别名\t状态\tAgent\t目录\n${rows.join('\n')}`;
+  return `会话ID\t别名\t状态\tAgent\t目录\t群名\n${rows.join('\n')}\n\n删除会话：fb delete [会话ID|ID前缀|别名]（同时解散飞书群；不写目标就列出来选）`;
+}
+
+// 不带目标的删除：在终端里给一个方向键菜单，省得先 fb list 再抄 ID。
+function pickInteractive(items, { stdin, stdout }) {
+  return new Promise((resolve) => {
+    let idx = 0;
+    let rendered = 0;
+    const canRaw = Boolean(stdin.isTTY && typeof stdin.setRawMode === 'function');
+    if (canRaw) stdin.setRawMode(true);
+    stdout.write('\x1b[?25l'); // 刷新菜单时藏光标，免得闪
+
+    const label = (s) => s.alias || s.chatName || s.id;
+
+    function draw() {
+      if (rendered) stdout.write(`\x1b[${rendered}A`);
+      const lines = ['选择要删除的会话（↑/↓ 选择，Enter 确认，q 取消）：'];
+      items.forEach((s, i) => {
+        const meta = [s.status, s.cwd].filter(Boolean).join('  ');
+        const text = ` ${label(s)}${meta ? `  ${meta}` : ''}  ${s.id}`;
+        lines.push(i === idx ? `\x1b[7m❯${text.slice(1)}\x1b[0m` : text);
+      });
+      rendered = lines.length;
+      for (const line of lines) stdout.write(`\x1b[2K${line}\n`);
+    }
+
+    function cleanup() {
+      stdin.removeListener('data', onData);
+      if (rendered) stdout.write(`\x1b[${rendered}A\x1b[J`);
+      stdout.write('\x1b[?25h');
+      if (canRaw) { try { stdin.setRawMode(false); } catch { /* 已关闭 */ } }
+      if (typeof stdin.pause === 'function') stdin.pause();
+    }
+
+    function onData(chunk) {
+      const s = String(chunk);
+      if (s.includes('\x1b[A')) { idx = (idx - 1 + items.length) % items.length; draw(); return; }
+      if (s.includes('\x1b[B')) { idx = (idx + 1) % items.length; draw(); return; }
+      if (s.startsWith('\r') || s.startsWith('\n')) { cleanup(); resolve(items[idx]); return; }
+      if (s === 'q' || s === 'Q' || s === '\x03' || s === '\x1b') { cleanup(); resolve(null); }
+    }
+
+    stdin.on('data', onData);
+    if (typeof stdin.resume === 'function') stdin.resume();
+    draw();
+  });
 }
 
 // 交互部分全部可注入，测试里用假 WebSocket 就能跑通 attach/list 的行为。
@@ -144,6 +195,38 @@ function run({
       return true;
     }
 
+    // delete：确定目标后先问一句（-y 跳过），确认才发给 daemon
+    let deletePrompted = false;
+    function askDelete(found) {
+      if (done || deletePrompted) return;
+      deletePrompted = true;
+      const label = found.alias || found.chatName || found.id;
+      if (parsed.yes) {
+        send({ type: 'delete', sessionId: found.id, replyTo: 'delete' });
+        return;
+      }
+      if (!stdin.isTTY || typeof stdin.on !== 'function') {
+        finish(1, '非交互终端：确认删除请加 -y（fb delete <目标> -y）。');
+        return;
+      }
+      stdout.write(`删除会话「${label}」（${found.id}）并解散飞书群？此操作不可恢复 [y/N] `);
+      let buf = '';
+      const onData = (chunk) => {
+        buf += String(chunk);
+        const nl = buf.search(/[\r\n]/); // 原始模式给 \r，普通行模式给 \n，两种都认
+        if (nl === -1) return;
+        stdin.removeListener('data', onData);
+        const ans = buf.slice(0, nl).trim().toLowerCase();
+        if (ans === 'y' || ans === 'yes' || ans === '是') {
+          send({ type: 'delete', sessionId: found.id, replyTo: 'delete' });
+        } else {
+          finish(0, '已取消。');
+        }
+      };
+      stdin.on('data', onData);
+      if (typeof stdin.resume === 'function') stdin.resume();
+    }
+
     // new：让守护进程连同飞书群一起建出来，回包后立刻接管（和 attach 后半段一致）
     ws.on('open', () => send(parsed.cmd === 'new' ? { type: 'create', cwd } : { type: 'list' }));
 
@@ -152,10 +235,40 @@ function run({
       try { msg = JSON.parse(String(data)); } catch { return; }
 
       if (!resolved) {
+        if (parsed.cmd === 'delete') {
+          if (msg.type === 'sessions') {
+            const list = Array.isArray(msg.list) ? msg.list : [];
+            if (!parsed.target) {
+              if (!stdin.isTTY) {
+                finish(1, '非交互终端：请写会话目标（fb delete <会话ID|别名>）。');
+                return;
+              }
+              if (!list.length) { finish(1, '没有可删除的会话。'); return; }
+              pickInteractive(list, { stdin, stdout }).then((chosen) => {
+                if (!chosen) { finish(0, '已取消。'); return; }
+                askDelete(chosen);
+              });
+              return;
+            }
+            const found = pickSession(list, parsed.target);
+            if (!found) { finish(1, `找不到会话：${parsed.target}（fb list 看看有哪些）`); return; }
+            askDelete(found);
+            return;
+          }
+          if (msg.type === 'deleted') {
+            finish(msg.ok === false ? 1 : 0, String(msg.message || '已删除。'));
+            return;
+          }
+          if (msg.type === 'error') {
+            finish(1, `删除失败：${String(msg.message || '未知错误')}`);
+            return;
+          }
+          return;
+        }
         if (msg.type === 'session' && msg.replyTo === 'create' && parsed.cmd === 'new' && msg.session && msg.session.id) {
           resolved = msg.session;
           enterRaw();
-          send(feed.select(resolved.id));
+          send({ ...feed.select(resolved.id), scrollback: true });
           sendResize();
           return;
         }
@@ -165,7 +278,7 @@ function run({
           if (!found) { finish(1, `找不到会话：${parsed.target}（fb list 看看有哪些）`); return; }
           resolved = found;
           enterRaw();
-          send(feed.select(found.id));
+          send({ ...feed.select(found.id), scrollback: true });
           sendResize();
           return;
         }
@@ -178,6 +291,18 @@ function run({
       }
 
       if (msg.type === 'error') { finish(1, `接入失败：${String(msg.message || '未知错误')}`); return; }
+
+      // 会话被手机解散、机器人被移出、或在电脑上被删除：终端跟着退出，别留一个假窗口
+      if (msg.type === 'session' && msg.session && msg.session.id === resolved.id && msg.session.status === 'closed') {
+        const reason = msg.session.closedReason;
+        const note = reason === 'disbanded' ? '\r\n会话已结束：飞书群已解散。'
+          : reason === 'bot-removed' ? '\r\n会话已结束：机器人被移出群。'
+            : reason === 'pc-delete' ? '\r\n会话已删除：飞书群已解散。'
+              : '\r\n会话已结束。';
+        finish(0, note);
+        return;
+      }
+
       for (const eff of feed.handle(msg)) {
         // RIS：和 xterm 的 term.reset() 等价，重放前先把上一屏彻底清掉
         if (eff.type === 'reset') stdout.write('\x1bc');

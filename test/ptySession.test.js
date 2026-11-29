@@ -18,6 +18,7 @@ function harness(overrides = {}) {
   let clock = 1000;
   let killCalls = 0;
   let disposeCalls = 0;
+  let serializeOpts = null;
 
   const pty = {
     pid: 4242,
@@ -36,7 +37,7 @@ function harness(overrides = {}) {
     write(d) { lastScreen += d; order.push('screen'); },
     isReady: () => ready,
     snapshot: () => 'screen-tail',
-    serialize: () => 'screen-ansi',
+    serialize: (opts) => { serializeOpts = opts; return 'screen-ansi'; },
     inputLine: () => overrides.inputLine || '输入中的话',
     inInputBox: () => inBox,
     bracketedPaste: (t) => `\x1b[200~${t}\x1b[201~`,
@@ -71,6 +72,7 @@ function harness(overrides = {}) {
     ps, written, events, resized, screenResized, order, session, launchCalls, factoryCalls,
     get killCalls() { return killCalls; },
     get disposeCalls() { return disposeCalls; },
+    get serializeOpts() { return serializeOpts; },
     screenText() { return lastScreen; },
     setReady(v) { ready = v; },
     setInBox(v) { inBox = v; },
@@ -209,6 +211,9 @@ test('snapshot 只暴露可序列化字段', () => {
 test('replay 走屏幕序列化；屏幕不支持时返回空串', () => {
   const h = harness();
   assert.strictEqual(h.ps.replay(), 'screen-ansi');
+
+  assert.strictEqual(h.ps.replay({ scrollback: 1000 }), 'screen-ansi');
+  assert.deepStrictEqual(h.serializeOpts, { scrollback: 1000 }, '电脑终端要历史时必须把 scrollback 透传下去');
 
   const bare = createPtySession({
     session: { id: 's2', agent: 'claude', cwd: 'D:/w', status: 'idle', inputSeq: 0, lastInput: null },

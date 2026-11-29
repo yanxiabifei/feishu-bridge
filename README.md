@@ -80,6 +80,7 @@ In any project directory:
 node bin/fb.js new                 # start a Claude Code session here and enter it
 node bin/fb.js list                # list running sessions
 node bin/fb.js attach 卡牌          # attach by alias or ID in the current terminal
+node bin/fb.js delete              # pick a session from a list and delete it (+ its Feishu group)
 ```
 
 `fb new` also creates the Feishu group, so you can pick the work up from the phone right away.
@@ -140,6 +141,7 @@ MIT
 
 - 手机建群、拉机器人，`@机器人 <别名> <任务>`；
 - 或在项目目录跑 `fb new`，群会自动建好；
+- 在电脑上跑 `fb delete`，方向键选会话，删除它同时解散飞书群；
 - 私聊机器人发「列表」「状态」管理会话，`Ctrl+]` 退出终端但会话继续跑。
 
 安全边界只有一条：消息权限等于电脑权限。Claude 和 Codex 都是全自动模式，只拉自己的群、保管好 App Secret。
