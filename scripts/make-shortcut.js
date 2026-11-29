@@ -1,23 +1,26 @@
 #!/usr/bin/env node
-// 在桌面放一个「飞书桥」快捷方式：点开就是原生 Windows Terminal，
-// 里面跑 fb new —— 和手敲那一行命令完全等价，不多一个窗口。
+// 在桌面放一个「飞书桥」快捷方式：双击拉起打包版控制台（无参数启动即打开「飞书桥 · 控制台」）。
+// 第二次双击靠单实例锁前置同一个窗口，不会开第二个控制台。
 const fs = require('node:fs');
-const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { resolveTerminalCommand } = require('../src/terminalLaunch');
 
 const ROOT = path.resolve(__dirname, '..');
 const TITLE = '飞书桥';
 const LNK_NAME = `${TITLE}.lnk`;
 const SYSTEM_ROOT = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+const PACKAGED_REL = path.join('dist', 'feishu-bridge-win32-x64', 'feishu-bridge.exe');
 
-function shortcutTarget({ wtExe, nodeExe, fbJs, dir, title = TITLE }) {
+function packagedExe(root = ROOT) {
+  return path.join(root, PACKAGED_REL);
+}
+
+// 快捷方式只指一个 exe，不带参数：控制台自己决定开哪个窗口。
+function shortcutTarget({ exe }) {
   return {
-    target: wtExe,
-    // -- 之后才是真正要跑的命令；不加 -w，交给 Windows Terminal 决定开窗还是加标签
-    arguments: `new-tab --title "${title}" -d "${dir}" -- "${nodeExe}" "${fbJs}" new`,
-    workingDirectory: dir,
+    target: exe,
+    arguments: '',
+    workingDirectory: path.dirname(exe),
   };
 }
 
@@ -37,7 +40,7 @@ function buildScript({ target, args, workdir, icon, lnkName = LNK_NAME }) {
     `$s.Arguments = ${psQuote(args)}`,
     `$s.WorkingDirectory = ${psQuote(workdir)}`,
     `$s.IconLocation = ${psQuote(icon)}`,
-    `$s.Description = ${psQuote('新建一个飞书桥接管的 Claude Code 会话')}`,
+    `$s.Description = ${psQuote('打开飞书桥控制台')}`,
     '$s.Save()',
     '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
     'Write-Output $lnk',
@@ -55,26 +58,19 @@ function runPowerShell(script, execFile = execFileSync) {
 }
 
 function main() {
-  const dir = path.resolve(process.argv[2] || path.join(os.homedir(), 'feishu-workspace'));
-  fs.mkdirSync(dir, { recursive: true });
-
-  // WindowsApps 下的 wt.exe 是应用执行别名，普通 stat 会 EACCES，必须走项目里现成的探测逻辑
-  const wtExe = resolveTerminalCommand({ config: { terminalExe: process.env.WT || '' } });
-  if (!wtExe) {
-    throw new Error('找不到 Windows Terminal：装好 wt，或用 WT=<wt.exe 路径> 指定');
+  const exe = packagedExe();
+  if (!fs.existsSync(exe)) {
+    throw new Error(`打包版还不存在：${exe}\n先运行 npm run pack，再执行 npm run shortcut`);
   }
 
-  const packagedExe = path.join(ROOT, 'dist', 'feishu-bridge-win32-x64', 'feishu-bridge.exe');
-  const icon = `${fs.existsSync(packagedExe) ? packagedExe : wtExe},0`;
-
-  const t = shortcutTarget({
-    wtExe,
-    nodeExe: process.execPath,
-    fbJs: path.join(ROOT, 'bin', 'fb.js'),
-    dir,
-  });
-  const lnk = runPowerShell(buildScript({ target: t.target, args: t.arguments, workdir: t.workingDirectory, icon }));
-  process.stdout.write(`已创建快捷方式：${lnk}\n工作目录：${dir}\n`);
+  const t = shortcutTarget({ exe });
+  const lnk = runPowerShell(buildScript({
+    target: t.target,
+    args: t.arguments,
+    workdir: t.workingDirectory,
+    icon: `${exe},0`,
+  }));
+  process.stdout.write(`已创建快捷方式：${lnk}\n目标：${exe}\n`);
 }
 
 if (require.main === module) {
@@ -86,4 +82,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { shortcutTarget, buildScript };
+module.exports = { packagedExe, shortcutTarget, buildScript };

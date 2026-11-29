@@ -18,9 +18,10 @@ const { buildPicker } = require('./lib/pickerModel');
 const { closeChoices } = require('./lib/closePrompt');
 const { pickErrorTarget } = require('./lib/errorRoute');
 const { formatTitle, formatSyncLine } = require('./lib/format');
+const { createTerminalBridge, reasonText } = require('./lib/terminal');
 
 const ACTIVE = (status) => !['closed', 'closing'].includes(status);
-const CREATE_TIMEOUT_MS = 60000;
+const REQUEST_TIMEOUT_MS = 60000;
 
 // 启动参数：--session 可直接打开某个会话，--hidden 只进托盘（开机自启用）。
 const launch = parseLaunchArgs(process.argv);
@@ -28,13 +29,12 @@ const launch = parseLaunchArgs(process.argv);
 const windows = new Map();        // webContents.id → { win, kind, sessionId, feed, … }
 const sessionWindows = new Map(); // sessionId → BrowserWindow
 const sessions = new Map();       // sessionId → 最新的会话记录
-const knownSessions = new Set();  // 见过的 id：用来判断「这个会话是不是刚建的」
 let projects = { aliases: {}, default: null };
 let client = null;
 let everOpen = false;
 let endpointError = null;
-let creatingPicker = null;        // 正在等 create 回包的选择器
-let createTimer = null;           // create 等太久就报错，别让选择器一直转圈
+let creatingPicker = null;        // 正在等 create 回包的控制台
+let waitTimer = null;             // 请求等太久就报错，别让控制台一直转圈
 let tray = null;                  // 关窗后程序还在：托盘是唯一的入口
 let quitting = false;             // 只有用户点「退出」才真的走
 
@@ -70,6 +70,8 @@ function pickerPayload(entry) {
     transport: transportState(),
     error: endpointError,
     hint: entry && entry.error ? entry.error : null,
+    notice: entry && entry.notice ? entry.notice : null,
+    awaiting: entry ? entry.awaiting || null : null,
   };
 }
 
@@ -149,8 +151,7 @@ function onTransportChange(state) {
   if (state === 'open') {
     everOpen = true;
     endpointError = null;
-    // 先拉一次全量会话：knownSessions 有了底，已有会话的更新才不会被当成
-    // 「刚建的新会话」去收尾选择器的等待。常驻（--hidden）模式下没有选择器替我们做这件事。
+    // 先拉一次全量会话：控制台一打开就有列表，不用等下一次广播。
     send({ type: 'list' });
     for (const entry of windows.values()) {
       if (entry.kind === 'picker') requestLists(entry);
@@ -298,46 +299,96 @@ async function onSessionClose(entry, event) {
   entry.win.destroy();
 }
 
-function closePicker(entry) {
-  if (!entry || entry.win.isDestroyed()) return;
-  entry.win.close();
+function clearWait() {
+  if (!waitTimer) return;
+  clearTimeout(waitTimer);
+  waitTimer = null;
 }
 
-function clearCreateWait() {
-  if (!createTimer) return;
-  clearTimeout(createTimer);
-  createTimer = null;
-}
-
-// create 是个来回：daemon 不吭声时选择器会一直转圈，看门狗到点就报错。
-function startCreateWait(entry) {
-  clearCreateWait();
-  createTimer = setTimeout(() => {
-    createTimer = null;
-    if (creatingPicker !== entry || entry.win.isDestroyed()) return;
-    creatingPicker = null;
+// 请求是个来回：daemon 不吭声时控制台会一直转圈，看门狗到点就报错。
+function startWait(entry, text) {
+  clearWait();
+  waitTimer = setTimeout(() => {
+    waitTimer = null;
+    if (entry.win.isDestroyed() || !entry.awaiting) return;
+    if (creatingPicker === entry) creatingPicker = null;
     entry.awaiting = null;
-    entry.error = '后台 60 秒没有回应，建会话可能卡住了。看看终端里 npm start 的输出。';
+    entry.pendingAttach = null;
+    entry.pendingDelete = null;
+    entry.error = text;
     pushPicker(entry);
-  }, CREATE_TIMEOUT_MS);
-  if (createTimer.unref) createTimer.unref();
+  }, REQUEST_TIMEOUT_MS);
+  if (waitTimer.unref) waitTimer.unref();
 }
 
-function onSessionMessage(session) {
+// ---- 控制台的「打开终端」 --------------------------------------------------
+// 控制台里点新建/点会话行，开的都是原生 Windows Terminal；窗口自己留着不关。
+// 配置只读一次：terminalExe 改了要重启窗口才生效。
+
+let terminalBridgeCache = null;
+function terminalBridge() {
+  if (terminalBridgeCache) return terminalBridgeCache;
+  let config = {};
+  try {
+    config = readStateConfig();
+  } catch (err) {
+    console.warn('app.config_read_failed', String((err && err.message) || err));
+  }
+  terminalBridgeCache = createTerminalBridge({
+    config,
+    stateDir: locateStateDir({ appPath: app.getAppPath() }),
+    log: console,
+  });
+  return terminalBridgeCache;
+}
+
+function sessionLabel(record) {
+  return (record && (record.alias || record.chatName)) || '';
+}
+
+// create 回包到了：后台已经建好会话，现在只差把它接到终端上。
+// 开不出终端也只报提示条——会话已经存在，这里再删掉它才是更糟的结局。
+function finishCreate(entry, session) {
+  if (creatingPicker === entry) creatingPicker = null;
+  clearWait();
+  if (entry.win.isDestroyed()) return;
+  entry.awaiting = null;
+  entry.error = null;
+  const res = terminalBridge().open(session);
+  if (res.opened) entry.notice = `已在新终端打开「${sessionLabel(session)}」。`;
+  else entry.error = reasonText(res.reason) || '打开终端失败，详情见控制台日志。';
+  pushPicker(entry);
+}
+
+// 点会话行：daemon 先确认/拉起进程（活着的会话是空操作），成功后再开终端。
+function finishAttach(entry, msg) {
+  const sessionId = entry.pendingAttach;
+  entry.awaiting = null;
+  entry.pendingAttach = null;
+  if (!msg.ok) {
+    entry.error = '会话没能重新拉起来，目录可能已经不存在了。';
+    pushPicker(entry);
+    return;
+  }
+  const record = sessions.get(sessionId);
+  if (!record) {
+    entry.error = reasonText('no_session');
+    pushPicker(entry);
+    return;
+  }
+  const res = terminalBridge().open(record);
+  if (res.opened) entry.notice = `已在新终端接上「${sessionLabel(record)}」。`;
+  else entry.error = reasonText(res.reason) || '打开终端失败，详情见控制台日志。';
+  pushPicker(entry);
+}
+
+function onSessionMessage(session, replyTo) {
   if (!session || !session.id) return;
-  const isNew = !knownSessions.has(session.id);
-  knownSessions.add(session.id);
   sessions.set(session.id, session);
 
-  if (isNew && ACTIVE(session.status)) {
-    // 桌面窗口常驻后台、永远不弹：前台只出终端（fb attach / fb new）。
-    // 这里只把新建流程的等待收尾，不打开任何窗口。
-    if (creatingPicker) {
-      closePicker(creatingPicker);
-      creatingPicker = null;
-      clearCreateWait();
-    }
-  }
+  // 只认带 replyTo:'create' 的回包：daemon 可能先广播 spawned，再回这一条，
+  // 靠「没见过的 id」判断会被广播抢先。
+  if (replyTo === 'create' && creatingPicker) finishCreate(creatingPicker, session);
 
   const entry = entryOf(sessionWindows.get(session.id));
   if (!entry) return;
@@ -384,10 +435,11 @@ function routeError(msg) {
   if (target) {
     target.awaiting = null;
     if (target.kind === 'picker') {
-      if (creatingPicker === target) {
-        creatingPicker = null;
-        clearCreateWait();
-      }
+      clearWait();
+      if (creatingPicker === target) creatingPicker = null;
+      target.pendingAttach = null;
+      target.pendingDelete = null;
+      target.notice = null;
       target.error = text;
       pushPicker(target);
     } else {
@@ -395,7 +447,7 @@ function routeError(msg) {
     }
     return;
   }
-  // 分不清是谁的错时只在选择器上报：往每个会话窗口里塞一条不相干的红字更糟。
+  // 分不清是谁的错时只在控制台上报：往每个会话窗口里塞一条不相干的红字更糟。
   for (const entry of windows.values()) {
     if (entry.kind !== 'picker') continue;
     entry.error = text;
@@ -410,9 +462,7 @@ function onDaemonMessage(msg) {
   if (type === 'sessions') {
     sessions.clear();
     for (const s of Array.isArray(msg.list) ? msg.list : []) {
-      if (!s || !s.id) continue;
-      sessions.set(s.id, s);
-      knownSessions.add(s.id);
+      if (s && s.id) sessions.set(s.id, s);
     }
     pushPickers();
     return;
@@ -422,9 +472,13 @@ function onDaemonMessage(msg) {
     pushPickers();
     return;
   }
-  if (type === 'session') { onSessionMessage(msg.session); return; }
+  if (type === 'session') { onSessionMessage(msg.session, msg.replyTo); return; }
   if (type === 'replay' || type === 'data') { routeToSession(msg.sessionId, msg); return; }
   if (type === 'restarted') {
+    // 控制台点会话行：等的是「重来好了，开终端」，不是 xterm 窗口
+    const picker = [...windows.values()].find((e) => e.kind === 'picker'
+      && e.awaiting === 'restart' && e.pendingAttach === msg.sessionId);
+    if (picker) { finishAttach(picker, msg); return; }
     const entry = entryOf(sessionWindows.get(msg.sessionId));
     if (!entry) return;
     entry.awaiting = null;
@@ -433,6 +487,24 @@ function onDaemonMessage(msg) {
       client.send(entry.feed.select(msg.sessionId));
     }
     sendEffect(entry, { type: 'restarted', ok: Boolean(msg.ok) });
+    return;
+  }
+  if (type === 'deleted') {
+    const picker = [...windows.values()].find((e) => e.kind === 'picker'
+      && e.awaiting === 'delete' && e.pendingDelete === msg.sessionId);
+    if (!picker) return;
+    picker.awaiting = null;
+    picker.pendingDelete = null;
+    if (msg.ok) {
+      sessions.delete(msg.sessionId); // 行立刻消失，不等下一次全量广播
+      picker.notice = msg.message || '会话已删除。';
+      picker.error = msg.disbanded === false ? msg.message : null;
+      if (picker.error) picker.notice = null;
+    } else {
+      picker.notice = null;
+      picker.error = msg.message || '删除失败。';
+    }
+    pushPicker(picker);
     return;
   }
   if (type === 'detached') {
@@ -445,10 +517,11 @@ function onDaemonMessage(msg) {
 
 function openPicker() {
   const win = new BrowserWindow({
-    width: 560,
+    width: 640,
     height: 640,
-    minWidth: 460,
+    minWidth: 520,
     minHeight: 420,
+    title: '飞书桥 · 控制台',
     backgroundColor: '#f4f1ea',
     autoHideMenuBar: true,
     webPreferences: {
@@ -458,7 +531,17 @@ function openPicker() {
       sandbox: true,
     },
   });
-  const entry = { win, kind: 'picker', sessionId: null, feed: null, error: null };
+  const entry = {
+    win,
+    kind: 'picker',
+    sessionId: null,
+    feed: null,
+    error: null,
+    notice: null,
+    awaiting: null,       // 等哪个请求的回包：create / restart / delete
+    pendingAttach: null,  // 点行后要先重来再开终端的会话
+    pendingDelete: null,  // 确认删除后等回包的会话
+  };
   const id = win.webContents.id;
   windows.set(id, entry);
   win.loadFile(path.join(__dirname, 'renderer', 'picker.html'));
@@ -468,10 +551,8 @@ function openPicker() {
   });
   win.on('closed', () => {
     windows.delete(id);
-    if (creatingPicker === entry) {
-      creatingPicker = null;
-      clearCreateWait();
-    }
+    if (creatingPicker === entry) creatingPicker = null;
+    clearWait();
   });
   return win;
 }
@@ -510,27 +591,91 @@ ipcMain.on('bridge:close-session', (event) => {
   send({ type: 'close', sessionId: entry.sessionId });
 });
 
+const DAEMON_DOWN = '后台守护进程没有连上，先运行 npm start，或点右上角「重试」。';
+
 ipcMain.on('bridge:picker', (event, item) => {
   const entry = windows.get(event.sender.id);
   if (!entry || entry.kind !== 'picker' || !item || typeof item !== 'object') return;
+  if (entry.awaiting) return; // 上一个操作还没回包，挡住连点
+
+  // 点整行 = 打开终端：先让 daemon 把进程确认/拉起来，回包后再弹终端。
+  // 活着的会话后台直接返回成功，所以「接回」和「重来」走的是同一条路。
   if (item.action === 'attach' && item.sessionId) {
-    openSessionWindow(String(item.sessionId));
-    closePicker(entry);
+    const sessionId = String(item.sessionId);
+    if (!sessions.has(sessionId)) {
+      entry.notice = null;
+      entry.error = reasonText('no_session');
+      pushPicker(entry);
+      return;
+    }
+    entry.error = null;
+    entry.notice = null;
+    entry.awaiting = 'restart';
+    entry.pendingAttach = sessionId;
+    if (!send({ type: 'restart', sessionId })) {
+      entry.awaiting = null;
+      entry.pendingAttach = null;
+      entry.error = endpointError || DAEMON_DOWN;
+    } else {
+      startWait(entry, '后台 60 秒没有回应，这次打开终端可能卡住了。看看终端里 npm start 的输出。');
+    }
+    pushPicker(entry);
     return;
   }
+
   if (item.action === 'create' && typeof item.cwd === 'string' && item.cwd) {
-    entry.awaiting = 'create';
+    // 先确认终端开得出来：开不出就别建房，免得又造一个只在手机里存在的会话
+    const pre = terminalBridge().probe();
+    entry.notice = null;
+    if (!pre.ok) {
+      entry.error = reasonText(pre.reason) || '打开终端失败，详情见控制台日志。';
+      pushPicker(entry);
+      return;
+    }
     entry.error = null;
+    entry.awaiting = 'create';
     creatingPicker = entry;
     const ok = send({ type: 'create', cwd: item.cwd, agent: item.agent === 'codex' ? 'codex' : 'claude' });
     if (!ok) {
       entry.awaiting = null;
-      entry.error = endpointError || (client ? '后台守护进程尚未连接' : '先运行 npm start 启动后台守护进程');
       creatingPicker = null;
-      pushPicker(entry);
+      entry.error = endpointError || DAEMON_DOWN;
     } else {
-      startCreateWait(entry);
+      startWait(entry, '后台 60 秒没有回应，建会话可能卡住了。看看终端里 npm start 的输出。');
     }
+    pushPicker(entry);
+    return;
+  }
+
+  if (item.action === 'delete' && item.sessionId) {
+    const sessionId = String(item.sessionId);
+    const label = sessionLabel(sessions.get(sessionId)) || sessionId;
+    dialog.showMessageBox(entry.win, {
+      type: 'warning',
+      title: '删除会话',
+      message: `删除会话「${label}」？`,
+      detail: '会结束它的终端进程、删掉本地记录，并解散飞书群。此操作不可恢复。',
+      buttons: ['取消', '删除'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }).then(({ response }) => {
+      if (response !== 1 || entry.win.isDestroyed() || entry.awaiting) return;
+      entry.error = null;
+      entry.notice = null;
+      entry.awaiting = 'delete';
+      entry.pendingDelete = sessionId;
+      if (!send({ type: 'delete', sessionId })) {
+        entry.awaiting = null;
+        entry.pendingDelete = null;
+        entry.error = endpointError || DAEMON_DOWN;
+      } else {
+        startWait(entry, '后台 60 秒没有回应，这次删除可能卡住了。刷新一下列表看看实际结果。');
+      }
+      pushPicker(entry);
+    }).catch((err) => {
+      console.warn('app.delete_confirm_failed', String((err && err.message) || err));
+    });
   }
 });
 
@@ -622,7 +767,7 @@ function refreshTrayMenu() {
   if (!tray) return;
   const supported = app.isPackaged; // 开发模式不碰注册表
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开选择器', click: () => showPicker() },
+    { label: '打开控制台', click: () => showPicker() },
     { type: 'separator' },
     {
       label: '开机启动',
@@ -675,7 +820,7 @@ if (!gotLock) {
   app.quit();
 } else {
   // 第二次启动（开机自启时用户又点了图标）不再新开进程：
-  // 带着 --session 就把那个会话窗口拉起来，否则把选择器拉到前面。
+  // 带着 --session 就把那个会话窗口拉起来，否则把控制台拉到前面。
   app.on('second-instance', (event, argv) => {
     if (!app.isReady()) return;
     const args = parseLaunchArgs(Array.isArray(argv) ? argv : []);
@@ -690,12 +835,12 @@ if (!gotLock) {
     // 清掉旧版「关闭窗口」留下的暂停标记（现在无人读取，留着会变成孤儿文件）
     try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也不影响启动 */ }
     createTray();
-    // 常驻进程先连上：托盘的会话列表和选择器都要实时状态，断线会自动重连
+    // 常驻进程先连上：托盘的会话列表和控制台都要实时状态，断线会自动重连
     ensureClient();
     if (launch.sessionId) openSessionWindow(launch.sessionId);
     else if (!launch.hidden) showPicker();
   });
-  // 关窗 ≠ 退出：收进托盘常驻，随时能从托盘打开选择器。真正退出走托盘菜单。
+  // 关窗 ≠ 退出：收进托盘常驻，随时能从托盘打开控制台。真正退出走托盘菜单。
   app.on('window-all-closed', () => {});
   app.on('before-quit', () => {
     quitting = true;

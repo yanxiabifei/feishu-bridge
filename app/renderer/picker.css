@@ -188,18 +188,28 @@ h1 {
   border-top: 1px solid var(--rule);
 }
 
+/* 行里有「删除」按钮，所以行不是 <button>；整行可点，按钮自己 stopPropagation。 */
 .row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: 4px 14px;
+  gap: 4px 12px;
   width: 100%;
   padding: 9px 10px 9px 12px;
   text-align: left;
   border-bottom: 1px solid var(--rule);
   background: transparent;
+  cursor: pointer;
   transition: background-color 70ms linear;
+}
+
+.row-main {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .row::before {
@@ -221,7 +231,6 @@ h1 {
 .row:focus-visible { outline: none; }
 
 .row-name {
-  grid-column: 1;
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -231,7 +240,6 @@ h1 {
 }
 
 .row-path {
-  grid-column: 1;
   font-family: "Cascadia Mono", Consolas, monospace;
   font-size: 11px;
   color: var(--muted);
@@ -242,7 +250,6 @@ h1 {
 
 .row-meta {
   grid-column: 2;
-  grid-row: 1 / span 2;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -250,6 +257,31 @@ h1 {
   color: var(--faint);
   white-space: nowrap;
 }
+
+.row-del {
+  grid-column: 3;
+  padding: 3px 9px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 2px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  background: transparent;
+  opacity: 0;
+  transition: opacity 70ms linear, border-color 70ms linear, color 70ms linear;
+}
+
+.row:hover .row-del,
+.row.active .row-del { opacity: 1; }
+
+.row-del:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
+/* 没有删除按钮的行留同宽空位，别让路径长短带着状态列左右跳 */
+.row-del-spacer { grid-column: 3; width: 46px; }
 
 .tag {
   padding: 1px 6px;
@@ -380,7 +412,8 @@ kbd {
   color: var(--muted);
 }
 
-/* 建群期间锁住可点的东西，别让人连点两次 */
+/* 有请求在等回包时锁住可点的东西，别让人连点两次 */
+body.busy .row,
 body.busy .other-row,
 body.busy .agents { opacity: 0.45; pointer-events: none; }
 

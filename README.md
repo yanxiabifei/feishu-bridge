@@ -16,11 +16,11 @@ The daemon holds the PTY, so a Feishu group is bound to one terminal session. Wh
 ## Features
 
 - **Start from the phone**: create a group, add the bot, send `@bot <alias> <task>`. The PC starts a session in that directory.
-- **Start from the PC**: run `fb new` in a project directory, or click the "飞书桥" desktop shortcut. A session starts and the Feishu group is created for you.
+- **Start from the PC**: run `fb new` in a project directory, or open the 「飞书桥 · 控制台」 from the tray / desktop shortcut and click "新建会话…". A session starts and the Feishu group is created for you.
 - **Attach on the PC**: when the phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` running `fb attach`. Input and output pass through unchanged. `Ctrl+]` exits the terminal and leaves the session running.
 - **DM control panel**: `列表` lists sessions, `状态` reports daemon / long-connection / session health, `结束 <alias>` closes a session, `改名 <old> <new>` renames one.
 - **Reply cards updated in place**: the "working" card is replaced by the answer instead of sending a second message.
-- **Optional desktop window**: an Electron window mirroring the same screen. It stays in the tray, can autostart, and never pops up on its own.
+- **Console (optional)**: an Electron window listing every session. Clicking a row opens that session in a native Windows Terminal tab (a dead session is restarted first); the only other control is 「删除」, which asks for confirmation and then stops the process, deletes the record, and disbands the group. It stays in the tray, can autostart, and never pops up on its own.
 
 ## How it works
 
@@ -87,7 +87,7 @@ node bin/fb.js delete              # pick a session from a list and delete it (+
 
 After the phone creates a group, the daemon looks for `wt.exe` (Store alias directory, then `PATH`) and opens the tab for you. Without Windows Terminal nothing pops up; attach by hand from any terminal instead.
 
-`npm run shortcut` puts a "飞书桥" shortcut on your desktop. It is the same as running `fb new` in `~/feishu-workspace`.
+`npm run shortcut` puts a "飞书桥" shortcut on your desktop. It opens the console (the same window the tray icon opens), not a session; a second double-click just raises the existing window.
 
 `Ctrl+]` exits the terminal but does not end the session. Reconnecting replays the current screen plus the last `attachScrollback` lines of history (default 1000, capped at 5000, `0` for the viewport only), so output from before the disconnect is still there.
 
@@ -98,7 +98,7 @@ npm run window   # dev mode, start the window directly
 npm run pack     # build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
 ```
 
-Closing the window hides it to the tray. The tray menu has "open picker / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out. If you only want terminal access, close the window to the tray or don't start it.
+Closing the window hides it to the tray. The tray menu has "open console / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out. If you only want terminal access, close the window to the tray or don't start it.
 
 ## Safety
 

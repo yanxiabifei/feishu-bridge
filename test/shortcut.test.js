@@ -1,21 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
 
-const { shortcutTarget } = require('../scripts/make-shortcut');
+const { packagedExe, shortcutTarget } = require('../scripts/make-shortcut');
 
-test('shortcutTarget：快捷方式直接拉起 wt 跑 fb new，工作目录即会话目录', () => {
-  const t = shortcutTarget({
-    wtExe: 'C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe',
-    nodeExe: 'C:\\Program Files\\nodejs\\node.exe',
-    fbJs: 'D:\\feishu-bridge\\bin\\fb.js',
-    dir: 'D:\\工作\\demo',
-    title: '飞书桥',
-  });
+test('shortcutTarget：快捷方式直接拉起打包版控制台，不带参数', () => {
+  const exe = 'D:\\feishu-bridge\\dist\\feishu-bridge-win32-x64\\feishu-bridge.exe';
+  const t = shortcutTarget({ exe });
 
-  assert.strictEqual(t.target, 'C:\\Users\\x\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe');
+  assert.strictEqual(t.target, exe);
+  assert.strictEqual(t.arguments, '');
+  assert.strictEqual(t.workingDirectory, path.dirname(exe));
+});
+
+test('packagedExe：指向 dist/feishu-bridge-win32-x64 下的 exe', () => {
   assert.strictEqual(
-    t.arguments,
-    'new-tab --title "飞书桥" -d "D:\\工作\\demo" -- "C:\\Program Files\\nodejs\\node.exe" "D:\\feishu-bridge\\bin\\fb.js" new',
+    packagedExe('D:\\feishu-bridge'),
+    'D:\\feishu-bridge\\dist\\feishu-bridge-win32-x64\\feishu-bridge.exe',
   );
-  assert.strictEqual(t.workingDirectory, 'D:\\工作\\demo');
 });

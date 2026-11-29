@@ -1,4 +1,5 @@
-// 选择器：数据全由主进程推来，这里只负责画出来、收键盘。
+// 控制台：数据全由主进程推来，这里只负责画出来、收键盘。
+// 点会话行 = 打开原生终端（后台先确认进程活着），行上只有「删除」一个额外按钮。
 const listEl = document.getElementById('list');
 const bannerEl = document.getElementById('banner');
 const chosenEl = document.getElementById('chosen');
@@ -21,6 +22,11 @@ const TRANSPORT_LABEL = {
   reconnecting: '重连中',
   connecting: '连接中',
   closed: '未连接',
+};
+const AWAIT_LABEL = {
+  create: '正在建群并打开终端…',
+  restart: '正在打开终端…',
+  delete: '正在删除…',
 };
 
 let model = { recent: [], resumable: [] };
@@ -73,23 +79,45 @@ function emptyLine(text) {
   listEl.append(node);
 }
 
-function addRow(parent, { key, name, path, meta, activate }) {
-  const btn = el('button', 'row');
-  btn.type = 'button';
-  btn.setAttribute('role', 'option');
+// row 里有「删除」按钮，所以外层不能用 <button>，改成可聚焦的 div。
+function addRow(parent, { key, name, path, meta, activate, deleteId }) {
+  const row = el('div', 'row');
+  row.setAttribute('role', 'option');
+  row.tabIndex = -1;
+
+  const main = el('div', 'row-main');
   const nm = el('div', 'row-name');
   nm.textContent = name;
   const p = el('div', 'row-path');
   p.textContent = path || '';
   if (path) p.title = path;
+  main.append(nm, p);
+
   const m = el('div', 'row-meta');
   for (const node of meta) if (node) m.append(node);
-  btn.append(nm, p, m);
-  btn.addEventListener('click', activate);
-  btn.addEventListener('mouseenter', () => setActive(key));
-  parent.append(btn);
-  items.push({ key, el: btn, activate });
-  return btn;
+
+  row.append(main, m);
+
+  if (deleteId) {
+    const del = el('button', 'row-del');
+    del.type = 'button';
+    del.textContent = '删除';
+    del.title = `删除「${name}」`;
+    del.addEventListener('click', (event) => {
+      event.stopPropagation();
+      setActive(key);
+      deleteSession(deleteId);
+    });
+    row.append(del);
+  } else {
+    row.append(el('span', 'row-del-spacer'));
+  }
+
+  row.addEventListener('click', activate);
+  row.addEventListener('mouseenter', () => setActive(key));
+  parent.append(row);
+  items.push({ key, el: row, activate, sessionId: deleteId || null });
+  return row;
 }
 
 function paintActive() {
@@ -135,6 +163,29 @@ function render() {
   const recent = Array.isArray(model.recent) ? model.recent : [];
   const resumable = Array.isArray(model.resumable) ? model.resumable : [];
 
+  if (resumable.length) {
+    const rows = sectionEl('运行中的会话', resumable.length);
+    for (const s of resumable) {
+      const meta = [];
+      const at = stamp(s.at);
+      if (at) {
+        const time = el('span');
+        time.textContent = at;
+        meta.push(time);
+      }
+      if (s.agent) meta.push(tagEl(s.agent));
+      meta.push(tagEl(STATUS_LABEL[s.status] || s.status || '空闲', s.status));
+      addRow(rows, {
+        key: `session:${s.id}`,
+        name: s.alias || dirName(s.cwd) || s.id,
+        path: s.cwd,
+        meta,
+        activate: () => openSession(s.id),
+        deleteId: s.id,
+      });
+    }
+  }
+
   if (recent.length) {
     const rows = sectionEl('最近使用', recent.length);
     for (const r of recent) {
@@ -156,30 +207,8 @@ function render() {
     }
   }
 
-  if (resumable.length) {
-    const rows = sectionEl('接回正在跑的会话', resumable.length);
-    for (const s of resumable) {
-      const meta = [];
-      const at = stamp(s.at);
-      if (at) {
-        const time = el('span');
-        time.textContent = at;
-        meta.push(time);
-      }
-      if (s.agent) meta.push(tagEl(s.agent));
-      meta.push(tagEl(STATUS_LABEL[s.status] || s.status || '空闲', s.status));
-      addRow(rows, {
-        key: `session:${s.id}`,
-        name: s.alias || dirName(s.cwd) || s.id,
-        path: s.cwd,
-        meta,
-        activate: () => attachSession(s.id),
-      });
-    }
-  }
-
   if (!recent.length && !resumable.length) {
-    emptyLine('还没有记录，选个目录开工。');
+    emptyLine('还没有会话。点下面「新建会话…」，或让手机建群。');
   }
 
   items.push({ key: 'choose', el: chooseEl, activate: chooseDir });
@@ -216,24 +245,29 @@ async function chooseDir() {
 function createHere(cwd, agent) {
   if (busy || !cwd) return;
   const name = agent === 'codex' ? 'codex' : 'claude';
-  busy = true;
-  document.body.classList.add('busy');
-  showBanner(`正在建群并打开会话（${name}）…`, { info: true });
   window.bridge.pickerAction({ action: 'create', cwd, agent: name });
 }
 
-function attachSession(sessionId) {
+function openSession(sessionId) {
   if (busy || !sessionId) return;
   window.bridge.pickerAction({ action: 'attach', sessionId });
+}
+
+function deleteSession(sessionId) {
+  if (busy || !sessionId) return;
+  // 确认框由主进程弹（原生对话框，默认停在「取消」）
+  window.bridge.pickerAction({ action: 'delete', sessionId });
 }
 
 function applyPicker(meta) {
   if (meta.picker) model = meta.picker;
   applyTransport(meta.transport);
-  busy = false;
-  document.body.classList.remove('busy');
-  const message = meta.error || meta.hint || '';
-  showBanner(message);
+  busy = Boolean(meta.awaiting);
+  document.body.classList.toggle('busy', busy);
+  if (meta.error) showBanner(meta.error);
+  else if (meta.notice) showBanner(meta.notice, { info: true });
+  else if (busy) showBanner(AWAIT_LABEL[meta.awaiting] || '处理中…', { info: true });
+  else showBanner('');
   render();
 }
 
@@ -263,6 +297,10 @@ document.addEventListener('keydown', (event) => {
   } else if (event.key === 'Enter') {
     event.preventDefault();
     activateActive();
+  } else if (event.key === 'Delete') {
+    event.preventDefault();
+    const item = items[activeIndex];
+    if (item && item.sessionId) deleteSession(item.sessionId);
   }
 });
 
