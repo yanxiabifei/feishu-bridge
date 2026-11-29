@@ -7,28 +7,42 @@ const { spawn: realSpawn } = require('node:child_process');
 
 const ENTRY_REL = path.join('bin', 'fb.js');
 
-function findOnPath(name, { env = process.env, existsSync = fs.existsSync } = {}) {
+// 提权（High 完整性级别）的进程 stat WindowsApps 下的 App Execution Alias 会 EACCES，
+// 但 lstat 读得到那条 reparse point。守护进程现在是管理员权限，所以不能只用 existsSync。
+function pathPresent(p, { existsSync = fs.existsSync, lstatSync = fs.lstatSync } = {}) {
+  if (existsSync(p)) return true;
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findOnPath(name, { env = process.env, existsSync = fs.existsSync, lstatSync = fs.lstatSync } = {}) {
   // Windows 上环境变量名大小写不敏感，Node 里两种写法都可能拿到同一个值
   const raw = typeof env.PATH === 'string' ? env.PATH : (typeof env.Path === 'string' ? env.Path : '');
   if (!raw) return null;
   for (const dir of raw.split(path.delimiter)) {
     if (!dir) continue;
     const candidate = path.join(dir, name);
-    if (existsSync(candidate)) return candidate;
+    if (pathPresent(candidate, { existsSync, lstatSync })) return candidate;
   }
   return null;
 }
 
 // wt.exe 的三级回退：显式配置 > Store 的应用执行别名目录 > PATH。
 // 显式配了但不存在就返回 null——写死了一个坏路径还去猜，只会让人以为配置没生效。
-function resolveTerminalCommand({ config = {}, env = process.env, existsSync = fs.existsSync } = {}) {
+function resolveTerminalCommand({
+  config = {}, env = process.env, existsSync = fs.existsSync, lstatSync = fs.lstatSync,
+} = {}) {
   const exe = typeof config.terminalExe === 'string' ? config.terminalExe.trim() : '';
-  if (exe) return existsSync(exe) ? exe : null;
+  if (exe) return pathPresent(exe, { existsSync, lstatSync }) ? exe : null;
   const alias = env.LOCALAPPDATA
     ? path.join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'wt.exe')
     : '';
-  if (alias && existsSync(alias)) return alias;
-  return findOnPath('wt.exe', { env, existsSync });
+  if (alias && pathPresent(alias, { existsSync, lstatSync })) return alias;
+  return findOnPath('wt.exe', { env, existsSync, lstatSync });
 }
 
 function tabTitle(record = {}) {
@@ -50,6 +64,7 @@ function createTerminalLauncher({
   log,
   spawn = realSpawn,
   existsSync = fs.existsSync,
+  lstatSync = fs.lstatSync,
   env = process.env,
   nodeExe = process.execPath,
   entryPath,
@@ -72,7 +87,7 @@ function createTerminalLauncher({
       });
       return { opened: false, reason: 'no_entry' };
     }
-    const wt = resolveTerminalCommand({ config, env, existsSync });
+    const wt = resolveTerminalCommand({ config, env, existsSync, lstatSync });
     if (!wt) {
       log.warn('terminal.open_skipped', {
         sessionId,
@@ -99,7 +114,7 @@ function createTerminalLauncher({
     }
   }
 
-  return { open, resolve: () => resolveTerminalCommand({ config, env, existsSync }) };
+  return { open, resolve: () => resolveTerminalCommand({ config, env, existsSync, lstatSync }) };
 }
 
 module.exports = { ENTRY_REL, findOnPath, resolveTerminalCommand, tabTitle, buildWtArgs, createTerminalLauncher };

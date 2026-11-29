@@ -72,6 +72,34 @@ test('resolveTerminalCommand：没配时先找 Store 别名目录，再找 PATH'
   );
 });
 
+test('resolveTerminalCommand：管理员进程 stat 别名被拒（EACCES）时按 lstat 认', () => {
+  // 实测：High 完整性级别的进程对 WindowsApps 下的 App Execution Alias
+  // fs.existsSync/stat 返回 EACCES，但 lstat 能读——提权后的 daemon 就卡在这一步。
+  const local = 'C:\\Users\\me\\AppData\\Local';
+  const alias = path.join(local, 'Microsoft', 'WindowsApps', 'wt.exe');
+  const enoent = () => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); };
+
+  assert.strictEqual(
+    resolveTerminalCommand({
+      config: {},
+      env: { LOCALAPPDATA: local, PATH: '' },
+      existsSync: () => false,
+      lstatSync: (p) => { if (p === alias) return {}; throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); },
+    }),
+    alias,
+  );
+
+  assert.strictEqual(
+    resolveTerminalCommand({
+      config: {},
+      env: { LOCALAPPDATA: local, PATH: '' },
+      existsSync: () => false,
+      lstatSync: enoent,
+    }),
+    null,
+  );
+});
+
 test('tabTitle：别名 > 目录名 > 默认，统一带 feishu 前缀', () => {
   assert.strictEqual(tabTitle({ alias: '卡牌' }), 'feishu · 卡牌');
   assert.strictEqual(tabTitle({ cwd: 'D:\\★CardGame\\demo44' }), 'feishu · demo44');
