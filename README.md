@@ -11,7 +11,9 @@ No public IP, no port forwarding, no relay server. Everything goes through Feish
 
 ## What it does
 
-The daemon holds the PTY, so a Feishu group is bound to one terminal session. What you see in the chat is the terminal screen itself, not a summary written by another model.
+The daemon keeps the PTY, so a Feishu group stays bound to one terminal session and one directory. Messages from that group are written into the running terminal, and the screen is rendered back into a card. Closing a terminal tab or the console doesn't stop the session: it keeps running in the daemon until you end it from the phone, the console, or `fb delete`.
+
+What you see in the chat is the terminal screen itself, not a summary written by another model.
 
 ## Features
 
@@ -20,7 +22,7 @@ The daemon holds the PTY, so a Feishu group is bound to one terminal session. Wh
 - **Attach on the PC**: when the phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` running `fb attach`. Input and output pass through unchanged. `Ctrl+]` exits the terminal and leaves the session running.
 - **DM control panel**: `列表` lists sessions, `状态` reports daemon / long-connection / session health, `结束 <alias>` closes a session, `改名 <old> <new>` renames one.
 - **Reply cards updated in place**: the "working" card is replaced by the answer instead of sending a second message.
-- **Console (optional)**: an Electron window listing every session. Clicking a row opens that session in a native Windows Terminal tab (a dead session is restarted first); the only other control is 「删除」, which asks for confirmation and then stops the process, deletes the record, and disbands the group. It stays in the tray, can autostart, and never pops up on its own.
+- **Console (optional)**: an Electron window listing every session. Clicking a row opens that session in a native Windows Terminal tab (a dead session is restarted first); 「新建会话…」 starts one in a picked directory with Claude or Codex; 「删除」 asks for confirmation, then stops the process, deletes the record, and disbands the group. It stays in the tray, can autostart, and never pops up on its own.
 
 ## How it works
 
@@ -30,7 +32,7 @@ phone (Feishu group)
         ▼
   daemon (single instance) ──ConPTY──▶ claude / codex
         │  ▲
-        │  └── 127.0.0.1:47831 (window, fb attach, hooks)
+        │  └── 127.0.0.1:47831 (console, fb attach, hooks)
         └────── cards ──────▶ group
 ```
 
@@ -85,28 +87,37 @@ node bin/fb.js delete              # pick a session from a list and delete it (+
 
 `fb new` also creates the Feishu group, so you can pick the work up from the phone right away.
 
-After the phone creates a group, the daemon looks for `wt.exe` (Store alias directory, then `PATH`) and opens the tab for you. Without Windows Terminal nothing pops up; attach by hand from any terminal instead.
+`fb` is the CLI at `bin/fb.js`: run it as `node bin/fb.js …` or `npx fb …`, or `npm link` once to get a bare `fb` command.
 
-`npm run shortcut` puts a "飞书桥" shortcut on your desktop. It opens the console (the same window the tray icon opens), not a session; a second double-click just raises the existing window.
+After the phone creates a group, the daemon looks for `wt.exe` (`terminalExe` in `state/config.json`, then the Store alias directory, then `PATH`) and opens the tab for you. Without Windows Terminal nothing pops up; attach by hand from any terminal instead.
+
+`npm run shortcut` puts a "飞书桥" shortcut on your desktop. It points at the packaged build, so run `npm run pack` first; double-clicking opens the console (the same window the tray icon opens), not a session, and a second double-click just raises the existing window.
 
 `Ctrl+]` exits the terminal but does not end the session. Reconnecting replays the current screen plus the last `attachScrollback` lines of history (default 1000, capped at 5000, `0` for the viewport only), so output from before the disconnect is still there.
 
-### Desktop window (optional)
+### Console app (optional)
+
+The console is the Electron window described above: a session list plus 「新建会话…」 and 「删除」. The tray icon and the desktop shortcut open this same window. Closing it hides it to the tray; the tray menu has "open console / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out.
 
 ```bash
-npm run window   # dev mode, start the window directly
+npm run window   # dev mode: start the console
 npm run pack     # build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
 ```
 
-Closing the window hides it to the tray. The tray menu has "open console / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out. If you only want terminal access, close the window to the tray or don't start it.
+Sessions don't live in this window: clicking a row hands the session to Windows Terminal. If you only want terminal access, don't start it.
 
 ## Safety
 
-- **Full auto permissions.** Claude runs with `--permission-mode bypassPermissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`. Anyone who can message the bot can run commands on your PC. Only add it to your own groups, and never share the App Secret.
+- **Full auto permissions, owner only.** Claude runs with `--permission-mode bypassPermissions`, Codex with `--dangerously-bypass-approvals-and-sandbox`. The daemon accepts messages only from the Feishu account stored as `ownerOpenId`; messages from anyone else are logged and dropped (fail-closed, so an empty config accepts nothing). The real boundary is that account: whoever can write as it can run commands on your PC without approval. Keep the account and the App Secret to yourself, and only add the bot to groups you own.
 - **Administrator rights.** `node scripts/autostart.js install` registers the scheduled task with `HighestAvailable`. If your account is an administrator, the daemon and the claude/codex processes it starts run elevated. A message from your phone is then an administrator command. If you don't want that, change `RunLevel` back to `LeastPrivilege` in `scripts/autostart.js` and reinstall the task.
+- **Loopback-only IPC.** The console, `fb attach` and the Claude hooks talk to `127.0.0.1:47831` with a random token written to `state/ipc.json` (ACL-limited to your Windows user). Nothing listens on the LAN.
 - **The PC must stay on.** The phone can't wake a machine that is off.
 - **One group, one session, one directory.** Switching directories mid-way means a new session.
 - **No takeover of existing sessions.** A `claude` you already started in Windows Terminal keeps running separately. The tab the bridge opens is a mirror of a daemon session, not your original one.
+
+## Disclaimer
+
+This tool runs commands on your PC by design, with approvals turned off. It is provided "as is", without warranty of any kind; you are responsible for the commands you send, for the data and machines they can reach, and for keeping the bot account, App Secret and groups private. If that trade-off doesn't fit your use case, don't run it. See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
 
 ## What it looks like
 
@@ -125,11 +136,12 @@ Closing the window hides it to the tray. The tray menu has "open console / start
 - Can't get it working? Check [`docs/faq.md`](docs/faq.md) first. If it's a real bug, open an issue with the template.
 - Changing code? Read [CONTRIBUTING.md](CONTRIBUTING.md), get `npm test` green locally, then open a PR. One PR, one thing.
 - Security issues: report privately per [SECURITY.md](SECURITY.md), not in a public issue.
+- Be decent to each other: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - Screenshots and recordings are always welcome. See [`docs/screenshots-guide.md`](docs/screenshots-guide.md).
 
 ## License
 
-MIT
+MIT © 2026 yanxiabifei. See [LICENSE](LICENSE); it carries the standard "as is, no warranty" terms that the disclaimer above puts in plain language.
 
 ---
 
@@ -140,10 +152,12 @@ MIT
 日常用法：
 
 - 手机建群、拉机器人，`@机器人 <别名> <任务>`；
-- 或在项目目录跑 `fb new`，群会自动建好；
-- 在电脑上跑 `fb delete`，方向键选会话，删除它同时解散飞书群；
+- 或在项目目录跑 `node bin/fb.js new`，群会自动建好；
+- 在电脑上跑 `node bin/fb.js delete`，方向键选会话，删除它同时解散飞书群；
 - 私聊机器人发「列表」「状态」管理会话，`Ctrl+]` 退出终端但会话继续跑。
 
-安全边界只有一条：消息权限等于电脑权限。Claude 和 Codex 都是全自动模式，只拉自己的群、保管好 App Secret。
+安全边界：机器人只接受配置里 `ownerOpenId` 那个账号的消息，别人发的一律忽略；但这个账号的话等于电脑上的全自动命令。所以账号、App Secret 和群都要自己看好，只拉进自己的群。
+
+许可是 MIT，按「现状」提供、不附带任何担保；它会以全自动权限执行命令，风险和后果由使用者承担，详见 [LICENSE](LICENSE) 和 [SECURITY.md](SECURITY.md)。
 
 安装步骤和英文部分相同，详见上方 Setup；更细的说明见 [`docs/faq.md`](docs/faq.md)。

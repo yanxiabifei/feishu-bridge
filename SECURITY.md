@@ -5,7 +5,7 @@
 feishu-bridge 的设计目标就是"手机发一句话，电脑执行命令"。因此：
 
 - Claude 以 `--permission-mode bypassPermissions` 启动，Codex 以 `--dangerously-bypass-approvals-and-sandbox` 启动；
-- **能给机器人发消息的人，就能在这台电脑上执行任意命令。**
+- **配置为 `ownerOpenId` 的那个账号，能让这台电脑执行任意命令。** 其他账号的消息会被忽略（`src/session/manager.js` 里是 fail-closed 判断），但别因此放松：这个账号被盗、借给别人，或者你自己手滑发错，等于把电脑交出去。
 
 这不是漏洞，是产品前提。部署时只能把机器人拉进自己的群，App Secret 不能给任何人。
 
