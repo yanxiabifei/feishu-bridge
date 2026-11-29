@@ -47,7 +47,9 @@
 
 ### 常驻与拉起
 
-这个进程是**常驻**的，不是用完就走：关掉所有窗口只是收进托盘（`window-all-closed` 空实现），WebSocket 一直连着，真正的退出来自托盘菜单的「退出」（`app/main.js` 的 `quitApp()` 置 `quitting` 再 `app.quit()`）。这样 daemon 眼里窗口始终「在线」，手机建群不用等冷启动。
+这个进程是**常驻**的，不是用完就走：关掉所有窗口只是收进托盘（`window-all-closed` 空实现），WebSocket 一直连着，真正的退出来自托盘菜单的「关闭窗口（后台继续）」（`app/main.js` 的 `quitApp()` 置 `quitting` 再 `app.quit()`）。这样 daemon 眼里窗口始终「在线」，手机建群不用等冷启动。
+
+注意「关闭窗口」只结束窗口进程，daemon 和会话都不受影响。它还会往 `state/window.json` 写 `{"autoLaunchPaused":true}`，离线拉起见标记就跳过（`src/windowPause.js`）；窗口下次启动时清掉，自动弹窗恢复。否则用户刚关掉的窗口会被下一条手机消息重新拉起来。
 
 - **在线判据 = WebSocket 连接数**（`ipc.clientCount()`）。`src/ipc.js` 已有的 30 秒 ping/pong 就是心跳：窗口进程被杀、崩溃、连接断了，连接数会掉到 0，不需要另一套存活检测。
 - **在线时**：daemon 建好会话后照常广播，窗口收到 `session` 事件自己 `show()/focus()`（`raiseWindow()` 顺带 `restore()` 最小化窗口并短暂置顶），不看当前焦点在哪。

@@ -20,6 +20,7 @@ const { createPtySession } = require('../src/session/ptySession');
 const { createManager } = require('../src/session/manager');
 const { startIpc } = require('../src/ipc');
 const { createWindowLauncher } = require('../src/windowLaunch');
+const windowPause = require('../src/windowPause');
 
 const DEFAULT_PORT = 47831;
 const DEFAULT_SWEEP_MS = 30000;
@@ -42,6 +43,7 @@ async function createDaemon({ deps = {} } = {}) {
   const screenFactory = deps.screenFactory || createScreen;
   const queueFactory = deps.queueFactory || createQueue;
   const windowLauncherFactory = deps.windowLauncherFactory || createWindowLauncher;
+  const windowPauseApi = deps.windowPauseApi || windowPause;
   const launchFn = deps.launchFn || buildLaunch;
   const ptyModule = deps.ptyModule || pty;
   const randomToken = deps.randomToken || (() => crypto.randomBytes(16).toString('hex'));
@@ -70,7 +72,13 @@ async function createDaemon({ deps = {} } = {}) {
   const api = apiFactory({ appId: config.appId, appSecret, fetchImpl: deps.fetchImpl });
 
   // 窗口离线时的兜底：手机建群直接拉起窗口并接进该会话。在线时走 IPC 广播，这里不插手。
-  const windowLauncher = windowLauncherFactory({ config, root: pathsApi.ROOT, log });
+  // 用户从托盘退出后（state/window.json 留了标记）不再拉起，见 src/windowPause.js。
+  const windowLauncher = windowLauncherFactory({
+    config,
+    root: pathsApi.ROOT,
+    log,
+    isPaused: () => windowPauseApi.isPaused(pathsApi.WINDOW_PAUSE),
+  });
 
   let manager = null;
 

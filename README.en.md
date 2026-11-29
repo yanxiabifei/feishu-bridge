@@ -18,7 +18,7 @@ A real terminal runs on your PC. The daemon owns the PTY, so your phone sees the
 - **Start from your phone**: create a group, add the bot, `@bot <alias> <task>`, and a new session starts on the PC.
 - **See the same screen**: the “current screen” card is the terminal itself, not a summary.
 - **Run projects in parallel**: one group per project, no cross-talk.
-- **Desktop mirror window**: an Electron window on the PC shows the same terminal; closing it just hides it to the tray, and a new group from your phone pops it up within ~3 seconds. Optional autostart.
+- **Desktop mirror window**: an Electron window on the PC shows the same terminal; closing it just hides it to the tray, and a new group from your phone pops it up within ~3 seconds. Optional autostart. Choosing “close window” from the tray stops the auto pop-up — the daemon keeps running and the phone keeps working; open the window again to restore it.
 - **DM control panel**: `列表` to list sessions, `结束 <alias>` to close, `改名 <old> <new>` to rename.
 - **In-place reply cards**: “working” first, updated with the answer on the same card.
 
@@ -66,7 +66,7 @@ Just hand it to an AI 🤣～
    npm run pack     # or build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
    ```
 
-   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / quit”. A new group from your phone makes the window pop up automatically. **Autostart and “the daemon can launch the window when it is offline” only fully work in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out.
+   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / close window (keep running)”. A new group from your phone makes the window pop up automatically; after “close window” it no longer does — the daemon keeps sending and receiving, and reopening the window restores it. **Autostart and “the daemon can launch the window when it is offline” only fully work in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out.
 
 ## Read before use
 

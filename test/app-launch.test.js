@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const { parseLaunchArgs } = require('../app/lib/launchArgs');
@@ -11,6 +13,7 @@ const {
   setEnabled,
 } = require('../app/lib/startup');
 const { COOLDOWN_MS, resolveWindowCommand, createWindowLauncher } = require('../src/windowLaunch');
+const { isPaused, setPaused } = require('../src/windowPause');
 
 function makeLog() {
   const entries = [];
@@ -254,6 +257,63 @@ test('windowLaunch：spawn 同步抛错时记 launch_failed 并返回 false', ()
   assert.deepEqual(launcher.launch('s1', 0), { launched: false, reason: 'error' });
   assert.equal(log.entries[0].event, 'window.launch_failed');
   assert.match(log.entries[0].data.error, /EACCES/);
+});
+
+test('windowLaunch：用户退出托盘期间不拉窗口，不刷 spawn', () => {
+  const log = makeLog();
+  const calls = [];
+  const launcher = createWindowLauncher({
+    config: { windowExe: 'D:\\fb\\fb.exe' },
+    log,
+    spawn: (...args) => { calls.push(args); return fakeChild(); },
+    existsSync: () => true,
+    isPaused: () => true,
+  });
+
+  assert.deepEqual(launcher.launch('s1', 0), { launched: false, reason: 'paused' });
+  assert.equal(calls.length, 0);
+  assert.equal(log.entries[0].event, 'window.launch_skipped');
+  assert.equal(log.entries[0].data.reason, 'paused');
+});
+
+test('windowLaunch：暂停状态解除后照常拉起窗口', () => {
+  let paused = true;
+  const calls = [];
+  const launcher = createWindowLauncher({
+    config: { windowExe: 'D:\\fb\\fb.exe' },
+    log: makeLog(),
+    spawn: (...args) => { calls.push(args); return fakeChild(); },
+    existsSync: () => true,
+    isPaused: () => paused,
+  });
+
+  assert.equal(launcher.launch('s1', 0).launched, false);
+  paused = false;
+  assert.deepEqual(launcher.launch('s2', 0), { launched: true, reason: 'spawned' });
+  assert.equal(calls.length, 1);
+});
+
+test('windowPause：写标记、读标记、解除后删文件', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-pause-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'window.json');
+
+  assert.equal(isPaused(file), false, '文件不存在就是没暂停');
+
+  setPaused(file, true);
+  assert.equal(isPaused(file), true);
+
+  setPaused(file, false);
+  assert.equal(fs.existsSync(file), false, '解除后不留文件');
+  assert.equal(isPaused(file), false);
+});
+
+test('windowPause：文件损坏按未暂停处理，不让坏数据把窗口永久锁死', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fb-pause-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'window.json');
+  fs.writeFileSync(file, '{ 坏 json');
+  assert.equal(isPaused(file), false);
 });
 
 test('windowLaunch：没有 sessionId 直接返回，不碰 spawn', () => {

@@ -27,6 +27,7 @@ function createWindowLauncher({
   existsSync = fs.existsSync,
   now = Date.now,
   cooldownMs = COOLDOWN_MS,
+  isPaused = () => false,
 } = {}) {
   let lastLaunchAt = -Infinity; // 从没拉过，第一次不受冷却限制
 
@@ -38,6 +39,11 @@ function createWindowLauncher({
       return { launched: false, reason: 'disabled' };
     }
     if (clientCount > 0) return { launched: false, reason: 'online' };
+    // 用户从托盘退出了窗口就别再拉起来：他刚关掉的东西不该被下一条手机消息吵醒
+    if (isPaused()) {
+      log.info('window.launch_skipped', { sessionId, reason: 'paused' });
+      return { launched: false, reason: 'paused' };
+    }
 
     const resolved = resolveWindowCommand({ config, root, existsSync });
     if (!resolved) {

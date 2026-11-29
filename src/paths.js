@@ -15,6 +15,7 @@ module.exports = {
   PROJECTS: path.join(STATE, 'projects.json'),
   SESSIONS: path.join(STATE, 'sessions.json'),
   IPC: path.join(STATE, 'ipc.json'),
+  WINDOW_PAUSE: path.join(STATE, 'window.json'),
   HOOK_SCRIPT: path.join(ROOT, 'bin', 'hook-stop.js'),
   CLAUDE_JSON: path.join(os.homedir(), '.claude.json'),
   ensureDirs() {

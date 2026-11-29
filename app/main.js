@@ -11,6 +11,7 @@ const { locateEndpointFile, locateStateDir } = require('./lib/endpointFile');
 const { parseLaunchArgs } = require('./lib/launchArgs');
 const startup = require('./lib/startup');
 const { writeJsonAtomic } = require('../src/store');
+const { setPaused: setWindowPaused } = require('../src/windowPause');
 const { createDaemonClient } = require('./lib/client');
 const { createSessionFeed } = require('./lib/sessionFeed');
 const { buildPicker } = require('./lib/pickerModel');
@@ -561,6 +562,11 @@ function stateConfigFile() {
   return path.join(locateStateDir({ appPath: app.getAppPath() }), 'config.json');
 }
 
+// 托盘「关闭窗口」留下暂停标记，daemon 见到就不再自动弹窗；下次窗口启动时清掉。
+function windowPauseFile() {
+  return path.join(locateStateDir({ appPath: app.getAppPath() }), 'window.json');
+}
+
 function readStateConfig() {
   const file = stateConfigFile();
   if (!fs.existsSync(file)) return {};
@@ -625,7 +631,8 @@ function refreshTrayMenu() {
       click: (item) => onToggleAutostart(Boolean(item.checked)),
     },
     { type: 'separator' },
-    { label: '退出', click: () => quitApp() },
+    // 不叫「退出」：守护进程还在跑、手机照常能用，说成退出会让人以为全停了
+    { label: '关闭窗口（后台继续）', click: () => quitApp() },
   ]));
 }
 
@@ -651,6 +658,13 @@ function showPicker() {
 }
 
 function quitApp() {
+  // 用户主动关窗口：守护进程继续跑、手机照常可用，但别再用下一条消息把窗口拉起来。
+  // 写不进去也不挡住退出——大不了回到「手机建群会弹窗」的旧行为。
+  try {
+    setWindowPaused(windowPauseFile(), true);
+  } catch (err) {
+    console.warn('app.window_pause_write_failed', String((err && err.message) || err));
+  }
   quitting = true;
   app.quit();
 }
@@ -672,6 +686,8 @@ if (!gotLock) {
   });
   app.whenReady().then(() => {
     initPrefs();
+    // 窗口都能起来了，说明这次是用户（或开机自启）要它：解除上次「关闭窗口」留下的暂停
+    try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也只是多一次不弹窗 */ }
     createTray();
     // 常驻进程先连上：daemon 靠连接数判断窗口在不在线，在线就不会重复拉起
     ensureClient();
