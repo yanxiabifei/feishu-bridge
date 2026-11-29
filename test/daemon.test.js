@@ -356,7 +356,8 @@ test('IPC 客户端消息：list / ping / input / resize / create / close / 未�
   await new Promise((r) => setImmediate(r));
 
   const sent = calls.sent.map((s) => s.obj);
-  assert.ok(sent.some((o) => o.type === 'session' && o.session.id === 's_new'));
+  assert.ok(sent.some((o) => o.type === 'session' && o.session.id === 's_new' && o.replyTo === 'create'),
+    'fb new 靠 replyTo 区分「我建的」和别处的广播');
   assert.deepStrictEqual(
     calls.manager.find((c) => c[0] === 'closeSession'),
     ['closeSession', 's1', { reason: '窗口关闭', notify: true }],
@@ -586,7 +587,7 @@ test('main：同时启动撞上 EADDRINUSE 时复探活，已有实例就正常�
   assert.deepStrictEqual(r, { started: false, pid: 999, port: 51000 });
 });
 
-test('窗口兜底：launcher 拿到 config / 仓库根目录，新会话带当前在线窗口数', async () => {
+test('窗口兜底已退役：终端开不出来也不再拉起桌面窗口', async () => {
   const launcherOpts = [];
   const launches = [];
   const h = makeDeps({
@@ -596,17 +597,13 @@ test('窗口兜底：launcher 拿到 config / 仓库根目录，新会话带当�
     },
     terminalLauncherFactory: () => ({ open: () => ({ opened: false, reason: 'no_exe' }) }),
   });
-  h.deps.pathsApi.ROOT = 'C:/app';
   await createDaemon({ deps: h.deps });
-
-  assert.strictEqual(launcherOpts.length, 1);
-  assert.strictEqual(launcherOpts[0].root, 'C:/app');
-  assert.strictEqual(launcherOpts[0].config.appId, CONFIG.appId);
-  assert.ok(launcherOpts[0].log);
 
   h.ipc.clientCount = () => 2;
   h.calls.managerOpts.onSessionCreated({ id: 's_9' }, 'phone');
-  assert.deepStrictEqual(launches, [['s_9', 2]], '在线数必须透传给 launcher，否则在线时还会多开一个窗口');
+
+  assert.deepStrictEqual(launcherOpts, [], '守护进程不再创建窗口 launcher');
+  assert.deepStrictEqual(launches, [], '前台只出终端，桌面窗口留在后台永远不弹');
 });
 
 test('手机建群：默认开终端标签页，不再拉起桌面窗口', async () => {
@@ -637,7 +634,7 @@ test('电脑新建会话：终端和窗口都不弹，用户就在窗口跟前',
   assert.deepStrictEqual(launches, []);
 });
 
-test('terminalAutoOpen:false：退回桌面窗口（旧行为）', async () => {
+test('terminalAutoOpen:false：终端和窗口都不弹', async () => {
   const launches = [];
   const h = makeDeps({
     loadConfigFn: () => ({ ...CONFIG, terminalAutoOpen: false }),
@@ -649,7 +646,7 @@ test('terminalAutoOpen:false：退回桌面窗口（旧行为）', async () => {
   h.calls.managerOpts.onSessionCreated({ id: 's_9' }, 'phone');
 
   assert.deepStrictEqual(h.calls.terminal, []);
-  assert.deepStrictEqual(launches, [['s_9', 1]]);
+  assert.deepStrictEqual(launches, []);
 });
 
 test('窗口关闭：onClientClose 记一条带剩余在线数的日志', async () => {

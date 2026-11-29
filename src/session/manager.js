@@ -75,8 +75,8 @@ function createManager({
     }
   }
 
-  // 新会话建好后通知外面（daemon 靠它决定要不要在电脑上开个终端 / 拉起窗口）。
-  // source 区分来源：手机建群才需要在电脑上弹东西，电脑自己新建时用户就在窗口跟前。
+  // 新会话建好后通知外面（daemon 靠它决定要不要在电脑上开个终端标签页）。
+  // source 区分来源：手机建群才需要在电脑上开终端，电脑自己新建时用户就在终端跟前。
   // 这条链路是「锦上添花」，回调抛错或 reject 都只记日志：会话已经建好了，不能被它带崩。
   function notifyCreated(record, source) {
     if (!onSessionCreated) return;

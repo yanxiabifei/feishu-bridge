@@ -1,6 +1,5 @@
-// 窗口进程不在线时，daemon 直接把窗口拉起来并接进新会话（见 design 第五节）。
-// 这不是「通知」的替代品里的讨巧写法：手机建群的目的是电脑上接着干，
-// 少一步「点通知」就是少一步会失败的环节，也不需要 AUMID + 协议注册那套东西。
+// 已退役：旧版「窗口不在线就由 daemon 拉起来」的兜底，前台改成终端标签页后 daemon 不再导入它。
+// 实现和测试留着只为兼容旧调用方；新代码不要再接这条路。
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn: realSpawn } = require('node:child_process');

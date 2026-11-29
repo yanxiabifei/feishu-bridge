@@ -1,4 +1,4 @@
-// daemon 拉起窗口时带 --session <id>；开机自启时带 --hidden（只进托盘，别开机就糊一脸）。
+// 手动启动可带 --session <id> 直接打开某个会话；开机自启带 --hidden（只进托盘，别开机就糊一脸）。
 // 开发模式下 argv[0] 是 electron.exe、argv[1] 是仓库目录，打包后又是应用 exe，
 // 所以这里不假设参数从第几个开始，整表扫一遍。
 function parseLaunchArgs(argv = process.argv) {

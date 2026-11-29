@@ -22,13 +22,13 @@ const { formatTitle, formatSyncLine } = require('./lib/format');
 const ACTIVE = (status) => !['closed', 'closing'].includes(status);
 const CREATE_TIMEOUT_MS = 60000;
 
-// 启动参数：daemon 拉起窗口时带 --session，开机自启时带 --hidden（只进托盘）。
+// 启动参数：--session 可直接打开某个会话，--hidden 只进托盘（开机自启用）。
 const launch = parseLaunchArgs(process.argv);
 
 const windows = new Map();        // webContents.id → { win, kind, sessionId, feed, … }
 const sessionWindows = new Map(); // sessionId → BrowserWindow
 const sessions = new Map();       // sessionId → 最新的会话记录
-const knownSessions = new Set();  // 见过 id：只有「新的」会话才自动弹窗
+const knownSessions = new Set();  // 见过的 id：用来判断「这个会话是不是刚建的」
 let projects = { aliases: {}, default: null };
 let client = null;
 let everOpen = false;
@@ -149,8 +149,8 @@ function onTransportChange(state) {
   if (state === 'open') {
     everOpen = true;
     endpointError = null;
-    // 先拉一次全量会话：knownSessions 有了底，才不会把「已有会话的更新」
-    // 当成新会话又弹一个窗口。常驻（--hidden）模式下没有选择器替我们做这件事。
+    // 先拉一次全量会话：knownSessions 有了底，已有会话的更新才不会被当成
+    // 「刚建的新会话」去收尾选择器的等待。常驻（--hidden）模式下没有选择器替我们做这件事。
     send({ type: 'list' });
     for (const entry of windows.values()) {
       if (entry.kind === 'picker') requestLists(entry);
@@ -330,8 +330,8 @@ function onSessionMessage(session) {
   sessions.set(session.id, session);
 
   if (isNew && ACTIVE(session.status)) {
-    // 手机建群后电脑自动弹窗；电脑自己创建的会话同样走这里
-    openSessionWindow(session.id);
+    // 桌面窗口常驻后台、永远不弹：前台只出终端（fb attach / fb new）。
+    // 这里只把新建流程的等待收尾，不打开任何窗口。
     if (creatingPicker) {
       closePicker(creatingPicker);
       creatingPicker = null;
@@ -562,7 +562,8 @@ function stateConfigFile() {
   return path.join(locateStateDir({ appPath: app.getAppPath() }), 'config.json');
 }
 
-// 托盘「关闭窗口」留下暂停标记，daemon 见到就不再自动弹窗；下次窗口启动时清掉。
+// 旧版「关窗后别再被手机消息拉起来」的暂停标记。窗口兜底退役后已无人读取，
+// 保留读写只为兼容旧版本混跑、不在 state/ 里留一个没人管的怪文件。
 function windowPauseFile() {
   return path.join(locateStateDir({ appPath: app.getAppPath() }), 'window.json');
 }
@@ -658,8 +659,8 @@ function showPicker() {
 }
 
 function quitApp() {
-  // 用户主动关窗口：守护进程继续跑、手机照常可用，但别再用下一条消息把窗口拉起来。
-  // 写不进去也不挡住退出——大不了回到「手机建群会弹窗」的旧行为。
+  // 用户主动关窗口：守护进程继续跑、手机照常可用。
+  // 暂停标记现在没人读（旧兜底已退役），写入失败也不影响退出。
   try {
     setWindowPaused(windowPauseFile(), true);
   } catch (err) {
@@ -673,7 +674,7 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  // 第二次启动（开机自启时用户又点了图标、或 daemon 拉起窗口时已有实例）不再新开进程：
+  // 第二次启动（开机自启时用户又点了图标）不再新开进程：
   // 带着 --session 就把那个会话窗口拉起来，否则把选择器拉到前面。
   app.on('second-instance', (event, argv) => {
     if (!app.isReady()) return;
@@ -686,15 +687,15 @@ if (!gotLock) {
   });
   app.whenReady().then(() => {
     initPrefs();
-    // 窗口都能起来了，说明这次是用户（或开机自启）要它：解除上次「关闭窗口」留下的暂停
-    try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也只是多一次不弹窗 */ }
+    // 清掉旧版「关闭窗口」留下的暂停标记（现在无人读取，留着会变成孤儿文件）
+    try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也不影响启动 */ }
     createTray();
-    // 常驻进程先连上：daemon 靠连接数判断窗口在不在线，在线就不会重复拉起
+    // 常驻进程先连上：托盘的会话列表和选择器都要实时状态，断线会自动重连
     ensureClient();
     if (launch.sessionId) openSessionWindow(launch.sessionId);
     else if (!launch.hidden) showPicker();
   });
-  // 关窗 ≠ 退出：收进托盘常驻，手机建群还能弹窗。真正退出走托盘菜单。
+  // 关窗 ≠ 退出：收进托盘常驻，随时能从托盘打开选择器。真正退出走托盘菜单。
   app.on('window-all-closed', () => {});
   app.on('before-quit', () => {
     quitting = true;

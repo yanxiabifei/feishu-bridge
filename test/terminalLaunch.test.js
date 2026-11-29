@@ -187,7 +187,7 @@ test('launcher.open：打包版没有 bin/fb.js 时跳过，不 spawn 一个必�
   assert.ok(log.warns.some(([m]) => m === 'terminal.open_skipped'));
 });
 
-test('launcher.open：找不到 wt.exe 时返回 no_exe，交给窗口兜底', () => {
+test('launcher.open：找不到 wt.exe 时返回 no_exe，什么都不开', () => {
   const log = fakeLog();
   const launcher = createTerminalLauncher({
     config: {}, env: { PATH: '' }, root: 'C:\\app', log, existsSync: () => true,
