@@ -2,6 +2,24 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 新增
+
+- **`fb new`：一行命令开新会话。** `node bin/fb.js new` 在当前目录新建一个 Claude Code 会话并直接接管，不接参数、不弹选择器；协议上 `create` 请求的回包带 `replyTo: 'create'`，客户端靠它从会话广播里认出「刚建的那条」。
+- **桌面快捷方式：`npm run shortcut`。** 在桌面写一个「飞书桥」，双击等于 `wt new-tab --title 飞书桥 -d ~/feishu-workspace -- node bin/fb.js new`；不写开始菜单，不经过 Electron 窗口。
+
+### 变更
+
+- **前台只留终端。** 手机建群只开 Windows Terminal 标签页；开不出来（没装 wt / 打包版没有 `bin/fb.js` / spawn 报错）就什么都不弹，不再退回桌面窗口。Electron 窗口常驻后台，只负责托盘、选择器和开机自启，永远不自动弹到前台，也不再随会话广播 `show()/focus()`。
+- **窗口兜底退役。** daemon 不再导入 `src/windowLaunch.js`，也不再读取 `windowAutoLaunch`；配置键保留只为兼容旧文件，`src/windowPause.js` 的暂停标记随之没有读取方。`window.launched` / `window.launch_skipped` 日志只可能来自旧版本。
+- 文档同步：README / README.en.md / `docs/architecture.md` / `docs/faq.md` / `docs/acceptance.md` 改写「手机建群没弹窗」「窗口还会自动弹吗」「关窗后程序还在跑」等条目，并补 `fb new` 与快捷方式的用法。
+- 测试用例 622 个（较 0.3.7 新增 5 个：快捷方式 1 个，其余为 `fb new` 与窗口退役的分流断言），离线约 9 秒。
+
+### 修复
+
+- **终端很高（如 156×41）时误判输入框未就绪。** `src/screen.js` 的 `inputTail` 只回看固定行数，提示符在视口顶部时会被漏掉；现在回看行数取 `max(固定值, 终端行数)`。
+
 ## [0.3.7] - 2026-11-29
 
 ### 新增

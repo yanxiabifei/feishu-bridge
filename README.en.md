@@ -19,7 +19,7 @@ A real terminal runs on your PC. The daemon owns the PTY, so your phone sees the
 - **See the same screen**: the “current screen” card is the terminal itself, not a summary.
 - **Run projects in parallel**: one group per project, no cross-talk.
 - **Same terminal on the PC**: when your phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` running `fb attach` — bytes in and out unchanged, so it looks like a native terminal, except the process lives in the daemon. `Ctrl+]` leaves the terminal but keeps the session running; `fb list` / `fb attach <alias>` reconnect any time.
-- **Desktop window (fallback)**: without Windows Terminal it falls back to the original Electron window; you can also run `npm run window` yourself. Same screen as the phone, tray-resident, optional autostart.
+- **Desktop window (optional)**: sits in the background and only handles tray residency and autostart; it never pops up automatically. Run `npm run window` yourself when you want the graphical UI.
 - **DM control panel**: `列表` to list sessions, `结束 <alias>` to close, `改名 <old> <new>` to rename.
 - **In-place reply cards**: “working” first, updated with the answer on the same card.
 
@@ -63,23 +63,26 @@ Just hand it to an AI 🤣～
 
 4. Carry on from the PC (optional, recommended):
 
-   Once your phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` with that session inside — no setup needed. The daemon looks for `wt.exe` itself (Store alias directory, then `PATH`) and falls back to the desktop window below if it can't find one. You can also attach by hand:
+   Once your phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` with that session inside — no setup needed. The daemon looks for `wt.exe` itself (Store alias directory, then `PATH`); without Windows Terminal nothing is opened, so attach by hand from any terminal. You can also attach by hand:
 
    ```bash
+   node bin/fb.js new               # start a Claude Code session in the current directory and enter it
    node bin/fb.js list              # which sessions are running
    node bin/fb.js attach 卡牌        # attach by alias or ID in the current terminal
    ```
 
+   Want to start from the desktop? `npm run shortcut` puts a “飞书桥” shortcut on your desktop — equivalent to running `fb new` in `~/feishu-workspace`.
+
    `Ctrl+]` exits the terminal **without ending the session** — it keeps running in the background and the phone carries on. Note that reconnecting only replays the current screen, not the scrollback.
 
-   If you don't have Windows Terminal, or you'd rather have a graphical window (tray / autostart / offline pop-up):
+   If you don't have Windows Terminal, or you'd rather have a graphical window (tray / autostart):
 
    ```bash
    npm run window   # dev mode: start the window directly
    npm run pack     # or build a portable dist/feishu-bridge-win32-x64/feishu-bridge.exe
    ```
 
-   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / close window (keep running)”. **Autostart and “the daemon can launch the window when it is offline” only fully work in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out. The window and the terminal can both be open; if you only want the terminal, close the tray window (or don't start it).
+   Closing a window only hides it to the tray; the tray menu has “open picker / autostart / close window (keep running)”. **Autostart only fully works in the packaged build** — dev mode never touches the registry and the autostart checkbox is greyed out. The window always stays in the background and never pops up when your phone creates a group; if you only want the terminal, close it to the tray (or don't start it).
 
 ## Read before use
 
