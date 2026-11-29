@@ -313,6 +313,11 @@ h1 {
   background: rgba(236, 231, 220, 0.45);
 }
 
+.new-block {
+  display: grid;
+  gap: 6px;
+}
+
 .other-row {
   display: flex;
   align-items: baseline;
@@ -345,48 +350,6 @@ h1 {
   letter-spacing: 0.03em;
 }
 
-.chosen {
-  margin-left: auto;
-  max-width: 62%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.agents {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 2px 1px 12px;
-}
-
-.agents-hint {
-  margin-right: 4px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  color: var(--faint);
-}
-
-.agent {
-  padding: 4px 14px;
-  border: 1px solid var(--rule-strong);
-  border-radius: 2px;
-  background: var(--paper-raised);
-  font-family: "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-}
-
-.agent:hover,
-.agent.active {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fbf8f1;
-}
-
 .keys {
   display: flex;
   gap: 16px;
@@ -414,8 +377,7 @@ kbd {
 
 /* 有请求在等回包时锁住可点的东西，别让人连点两次 */
 body.busy .row,
-body.busy .other-row,
-body.busy .agents { opacity: 0.45; pointer-events: none; }
+body.busy .other-row { opacity: 0.45; pointer-events: none; }
 
 /* 滚动条收窄，别抢视线 */
 .list::-webkit-scrollbar { width: 8px; }

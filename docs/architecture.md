@@ -66,7 +66,7 @@
 `npm run window` 起一个 Electron 进程。它**常驻后台，永远不自动弹到前台**，只提供「飞书桥 · 控制台」、托盘菜单与开机自启；和 Stop hook 一样只是 daemon 的普通客户端：
 
 - 整个进程只开一条 WebSocket（`app/lib/client.js`），按 `sessionId` 把 `data`/`replay` 分给对应窗口；每个窗口自带一份 `sessionFeed`（`app/lib/sessionFeed.js`）做归约，窗口之间互不打扰。
-- 控制台（`app/renderer/picker.html`）列出所有会话：**整行点击 = 打开原生终端**——先发 `restart`（活着的会话后台直接返回成功，中断/出错的会重新拉起），收到 `restarted` 后由 `app/lib/terminal.js` 调起 `wt … node <root>/bin/fb.js attach <id>`；行上只有「删除」（原生确认框 → `delete` → 停 PTY、删记录、解散群）。「新建会话…」建完同样弹终端，控制台自己不关。会话窗口（`session.html`）用 xterm 渲染，`input`/`resize` 原样转给 daemon，现在只留给 `--session` 启动参数，不再从控制台进入。
+- 控制台（`app/renderer/picker.html`）分两栏。**「运行中的会话」**是还没结束的会话：整行点击 = 打开原生终端——先发 `restart`（活着的会话后台直接返回成功，中断/出错的会重新拉起），收到 `restarted` 后由 `app/lib/terminal.js` 调起 `wt … node <root>/bin/fb.js attach <id>`；行上只有「删除」（原生确认框 → `delete` → 停 PTY、删记录、解散群）。**「最近目录（点行新建）」**是按最后活动排的目录（来自会话记录 + 别名），没有会话可删，所以没有删除按钮；点行会用该目录上次的 agent 新建会话，已经出现在上一栏的目录不再重复列出（`app/lib/pickerModel.js`）。底部是「新建 Claude Code 会话」「新建 Codex 会话」两个入口：点哪个按钮、选完目录就直接建对应 agent 的会话并弹终端，不再多问一步；控制台自己不关。会话窗口（`session.html`）用 xterm 渲染，`input`/`resize` 原样转给 daemon，现在只留给 `--session` 启动参数，不再从控制台进入。
 - 错误回包本身不带窗口身份，主进程用 `app/lib/errorRoute.js` 按 `sessionId` + `replyTo` 认领到具体窗口；认不出时只报给控制台并记一条 `bridge.unrouted_error`，不往会话窗口里塞。
 - 渲染进程 `contextIsolation: true`、`sandbox: true`，只能通过 `app/preload.js` 的窄接口和主进程说话；页面 CSP 是 `default-src 'self'`。
 - 关会话窗口弹二选一：结束会话（发 `close`，解散群）或只关窗口（发 `detach`，群里告知「电脑窗口已关，手机照常可发」）。
@@ -140,7 +140,7 @@ scripts/    autostart（计划任务）、check-logs
 ## 开发
 
 ```bash
-npm test            # 644 个用例，离线，约 9 秒
+npm test            # 645 个用例，离线，约 9 秒
 npm run test:e2e    # 离线端到端（假 agent，不需要真 claude）
 ```
 

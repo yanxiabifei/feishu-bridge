@@ -25,16 +25,6 @@ function buildPicker({ projects = {}, sessions = [], limit = RECENT_LIMIT } = {}
     }
   }
 
-  const recent = [...byCwd.entries()]
-    .map(([cwd, v]) => ({
-      cwd,
-      alias: aliasByCwd.get(cwd) || v.alias || dirName(cwd),
-      agent: v.agent,
-      at: v.at,
-    }))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, limit);
-
   // 「接回正在跑的会话」：已结束的不再出现，其余按最后活动倒序
   const resumable = sessions
     .filter((s) => s && s.id && s.status !== 'closed' && s.status !== 'closing')
@@ -47,6 +37,20 @@ function buildPicker({ projects = {}, sessions = [], limit = RECENT_LIMIT } = {}
       at: toMs(s.lastActiveAt || s.createdAt || 0),
     }))
     .sort((a, b) => b.at - a.at);
+
+  // 活着的会话已经在上一栏里了，最近目录只留「这里没在跑、点了能新建」的目录
+  const liveCwds = new Set(resumable.map((s) => s.cwd).filter(Boolean));
+
+  const recent = [...byCwd.entries()]
+    .filter(([cwd]) => !liveCwds.has(cwd))
+    .map(([cwd, v]) => ({
+      cwd,
+      alias: aliasByCwd.get(cwd) || v.alias || dirName(cwd),
+      agent: v.agent,
+      at: v.at,
+    }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, limit);
 
   return {
     recent,

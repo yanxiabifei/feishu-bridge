@@ -31,7 +31,7 @@
     "test": "node --test \"test/**/*.test.js\"",
     "test:e2e": "node --test test/e2e.test.js",
     "check:logs": "node scripts/check-logs.js",
-    "pack": "electron-packager . --out=dist --overwrite --asar --ignore=\"^/dist($|/)\" --ignore=\"^/docs($|/)\" --ignore=\"^/test($|/)\" --ignore=\"^/logs($|/)\" --ignore=\"^/state($|/)\" --ignore=\"^/node_modules/(node-pty|@larksuiteoapi|@xterm/headless|@xterm/addon-serialize)($|/)\""
+    "pack": "electron-packager . --out=dist --overwrite --asar --icon=app/assets/icon.ico --ignore=\"^/dist($|/)\" --ignore=\"^/docs($|/)\" --ignore=\"^/test($|/)\" --ignore=\"^/logs($|/)\" --ignore=\"^/state($|/)\" --ignore=\"^/node_modules/(node-pty|@larksuiteoapi|@xterm/headless|@xterm/addon-serialize)($|/)\""
   },
   "dependencies": {
     "@larksuiteoapi/node-sdk": "^1.77.0",

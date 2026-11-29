@@ -194,6 +194,7 @@ function openSessionWindow(sessionId) {
     minHeight: 320,
     show: false,
     backgroundColor: '#12110f',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     title: formatTitle(session),
     autoHideMenuBar: true,
     webPreferences: {
@@ -523,6 +524,7 @@ function openPicker() {
     minHeight: 420,
     title: '飞书桥 · 控制台',
     backgroundColor: '#f4f1ea',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -822,13 +824,14 @@ if (!gotLock) {
   // 第二次启动（开机自启时用户又点了图标）不再新开进程：
   // 带着 --session 就把那个会话窗口拉起来，否则把控制台拉到前面。
   app.on('second-instance', (event, argv) => {
-    if (!app.isReady()) return;
     const args = parseLaunchArgs(Array.isArray(argv) ? argv : []);
-    if (args.sessionId) {
-      openSessionWindow(args.sessionId);
-      return;
-    }
-    showPicker();
+    const open = () => {
+      if (args.sessionId) openSessionWindow(args.sessionId);
+      else showPicker();
+    };
+    // 开机自启刚起、还没 ready 时用户就点了图标：等 ready 再补，别把这个点击吞掉
+    if (!app.isReady()) { app.whenReady().then(open); return; }
+    open();
   });
   app.whenReady().then(() => {
     initPrefs();

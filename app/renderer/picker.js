@@ -2,9 +2,8 @@
 // 点会话行 = 打开原生终端（后台先确认进程活着），行上只有「删除」一个额外按钮。
 const listEl = document.getElementById('list');
 const bannerEl = document.getElementById('banner');
-const chosenEl = document.getElementById('chosen');
-const chooseEl = document.getElementById('choose');
-const agentsEl = document.getElementById('agents');
+const newClaudeEl = document.getElementById('new-claude');
+const newCodexEl = document.getElementById('new-codex');
 const transportBox = document.querySelector('.transport');
 const transportEl = document.getElementById('transport');
 const retryEl = document.getElementById('retry');
@@ -30,7 +29,6 @@ const AWAIT_LABEL = {
 };
 
 let model = { recent: [], resumable: [] };
-let chosenCwd = '';
 let items = [];
 let activeIndex = 0;
 let busy = false;
@@ -187,7 +185,8 @@ function render() {
   }
 
   if (recent.length) {
-    const rows = sectionEl('最近使用', recent.length);
+    // 这里只有目录，没有会话可删；点行会用上次的 agent 新建
+    const rows = sectionEl('最近目录（点行新建）', recent.length);
     for (const r of recent) {
       const meta = [];
       const at = stamp(r.at);
@@ -208,16 +207,13 @@ function render() {
   }
 
   if (!recent.length && !resumable.length) {
-    emptyLine('还没有会话。点下面「新建会话…」，或让手机建群。');
+    emptyLine('还没有会话。用下面的按钮新建，或让手机建群。');
   }
 
-  items.push({ key: 'choose', el: chooseEl, activate: chooseDir });
-  if (!agentsEl.hidden) {
-    for (const name of ['claude', 'codex']) {
-      const btn = agentsEl.querySelector(`[data-agent="${name}"]`);
-      if (btn) items.push({ key: `agent:${name}`, el: btn, activate: () => createHere(chosenCwd, name) });
-    }
-  }
+  items.push(
+    { key: 'new:claude', el: newClaudeEl, activate: () => newSession('claude') },
+    { key: 'new:codex', el: newCodexEl, activate: () => newSession('codex') },
+  );
 
   const restored = items.findIndex((item) => item.key === previousKey);
   activeIndex = restored >= 0 ? restored : 0;
@@ -230,16 +226,12 @@ function applyTransport(state) {
   retryEl.hidden = state !== 'closed';
 }
 
-async function chooseDir() {
+// 两个入口各自决定 agent：点哪个按钮，选完目录直接建，不再多问一步
+async function newSession(agent) {
   if (busy) return;
   const dir = await window.bridge.chooseDir();
   if (!dir) return;
-  chosenCwd = dir;
-  chosenEl.textContent = dir;
-  chosenEl.title = dir;
-  agentsEl.hidden = false;
-  render();
-  setActive('agent:claude');
+  createHere(dir, agent);
 }
 
 function createHere(cwd, agent) {
@@ -271,11 +263,10 @@ function applyPicker(meta) {
   render();
 }
 
-chooseEl.addEventListener('click', chooseDir);
-for (const btn of agentsEl.querySelectorAll('.agent')) {
-  btn.addEventListener('click', () => createHere(chosenCwd, btn.dataset.agent));
-  btn.addEventListener('mouseenter', () => setActive(`agent:${btn.dataset.agent}`));
-}
+newClaudeEl.addEventListener('click', () => newSession('claude'));
+newClaudeEl.addEventListener('mouseenter', () => setActive('new:claude'));
+newCodexEl.addEventListener('click', () => newSession('codex'));
+newCodexEl.addEventListener('mouseenter', () => setActive('new:codex'));
 retryEl.addEventListener('click', () => {
   showBanner('正在重连后台…', { info: true });
   window.bridge.reconnect();

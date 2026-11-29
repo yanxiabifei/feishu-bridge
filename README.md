@@ -18,11 +18,11 @@ What you see in the chat is the terminal screen itself, not a summary written by
 ## Features
 
 - **Start from the phone**: create a group, add the bot, send `@bot <alias> <task>`. The PC starts a session in that directory.
-- **Start from the PC**: run `fb new` in a project directory, or open the 「飞书桥 · 控制台」 from the tray / desktop shortcut and click "新建会话…". A session starts and the Feishu group is created for you.
+- **Start from the PC**: run `fb new` in a project directory, or open the 「飞书桥 · 控制台」 from the tray / desktop shortcut and click "新建 Claude Code 会话" / "新建 Codex 会话". A session starts and the Feishu group is created for you.
 - **Attach on the PC**: when the phone creates a group, the PC opens a Windows Terminal tab titled `feishu · <alias>` running `fb attach`. Input and output pass through unchanged. `Ctrl+]` exits the terminal and leaves the session running.
 - **DM control panel**: `列表` lists sessions, `状态` reports daemon / long-connection / session health, `结束 <alias>` closes a session, `改名 <old> <new>` renames one.
 - **Reply cards updated in place**: the "working" card is replaced by the answer instead of sending a second message.
-- **Console (optional)**: an Electron window listing every session. Clicking a row opens that session in a native Windows Terminal tab (a dead session is restarted first); 「新建会话…」 starts one in a picked directory with Claude or Codex; 「删除」 asks for confirmation, then stops the process, deletes the record, and disbands the group. It stays in the tray, can autostart, and never pops up on its own.
+- **Console (optional)**: an Electron window listing every session. Under 「运行中的会话」, clicking a row opens that session in a native Windows Terminal tab (a dead session is restarted first) and 「删除」 asks for confirmation, then stops the process, deletes the record, and disbands the group. Under 「最近目录」, rows are directories with no live session — clicking one starts a new session there, so there is nothing to delete. Two buttons at the bottom, 「新建 Claude Code 会话」 and 「新建 Codex 会话」, pick a directory and start that agent directly. It stays in the tray, can autostart, and never pops up on its own.
 
 ## How it works
 
@@ -97,7 +97,7 @@ After the phone creates a group, the daemon looks for `wt.exe` (`terminalExe` in
 
 ### Console app (optional)
 
-The console is the Electron window described above: a session list plus 「新建会话…」 and 「删除」. The tray icon and the desktop shortcut open this same window. Closing it hides it to the tray; the tray menu has "open console / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out.
+The console is the Electron window described above: a live-session list with 「删除」, a recent-directories list, and two "new session" buttons (Claude Code / Codex). The tray icon and the desktop shortcut open this same window. Closing it hides it to the tray; the tray menu has "open console / start at login / close window (keep running)". Autostart only works in the packaged build; in dev mode the checkbox is greyed out.
 
 ```bash
 npm run window   # dev mode: start the console

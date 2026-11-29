@@ -46,9 +46,9 @@ test('picker：近期目录按最后活动排序，别名表优先，默认目�
     // projects.json 的别名方向是「别名 → 目录」，和 router 的扫描一致
     projects: { aliases: { 卡牌: 'D:/card' }, default: 'D:/w' },
     sessions: [
-      { id: 'a', cwd: 'D:/card', agent: 'claude', createdAt: 10 },
-      { id: 'b', cwd: 'D:/blog', agent: 'codex', createdAt: 30 },
-      { id: 'c', cwd: 'D:/blog', agent: 'codex', createdAt: 20 },
+      { id: 'a', cwd: 'D:/card', agent: 'claude', status: 'closed', createdAt: 10 },
+      { id: 'b', cwd: 'D:/blog', agent: 'codex', status: 'closed', createdAt: 30 },
+      { id: 'c', cwd: 'D:/blog', agent: 'codex', status: 'closed', createdAt: 20 },
     ],
   });
   assert.deepStrictEqual(out.recent.map((r) => r.cwd), ['D:/blog', 'D:/card']);
@@ -62,12 +62,13 @@ test('picker：会话记录里的 ISO 时间字符串也能正确排序', () => 
   const out = buildPicker({
     projects: {},
     sessions: [
-      { id: 'a', cwd: 'D:/old', agent: 'claude', createdAt: '2026-11-20T10:00:00.000Z' },
-      { id: 'b', cwd: 'D:/new', agent: 'codex', createdAt: '2026-11-22T10:00:00.000Z' },
+      { id: 'a', cwd: 'D:/old', agent: 'claude', status: 'closed', createdAt: '2026-11-20T10:00:00.000Z' },
+      { id: 'b', cwd: 'D:/new', agent: 'codex', status: 'closed', createdAt: '2026-11-22T10:00:00.000Z' },
       {
         id: 'c',
         cwd: 'D:/mid',
         agent: 'claude',
+        status: 'closed',
         createdAt: '2026-11-01T10:00:00.000Z',
         lastActiveAt: '2026-11-21T10:00:00.000Z',
       },
@@ -101,6 +102,20 @@ test('picker：可接回的会话只留未结束的，按最后活动倒序并�
   assert.deepStrictEqual(out.resumable.map((s) => s.id), ['b', 'd', 'c']);
   assert.strictEqual(out.resumable[0].status, 'running');
   assert.strictEqual(out.resumable[1].alias, 'd'); // 没别名时用目录名兜底
+});
+
+test('picker：正在跑的会话目录不再重复出现在最近目录里', () => {
+  const out = buildPicker({
+    projects: {},
+    sessions: [
+      { id: 'a', cwd: 'D:/live', alias: '跑着', status: 'running', createdAt: 30 },
+      { id: 'b', cwd: 'D:/done', status: 'closed', createdAt: 20 },
+      { id: 'c', cwd: 'D:/idle', alias: '空闲', status: 'idle', createdAt: 10 },
+    ],
+  });
+  assert.deepStrictEqual(out.resumable.map((s) => s.id), ['a', 'c']);
+  // 活着的目录只在上面那栏；最近目录只剩已结束的，点它才是「新建」
+  assert.deepStrictEqual(out.recent.map((r) => r.cwd), ['D:/done']);
 });
 
 test('sessionFeed：replay 到达前的实时输出被丢弃，之后才写入', () => {
