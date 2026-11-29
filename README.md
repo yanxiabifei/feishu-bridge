@@ -89,7 +89,7 @@ After the phone creates a group, the daemon looks for `wt.exe` (Store alias dire
 
 `npm run shortcut` puts a "飞书桥" shortcut on your desktop. It is the same as running `fb new` in `~/feishu-workspace`.
 
-`Ctrl+]` exits the terminal but does not end the session. Reconnecting only replays the current screen, so output before the disconnect is gone.
+`Ctrl+]` exits the terminal but does not end the session. Reconnecting replays the current screen plus the last `attachScrollback` lines of history (default 1000, capped at 5000, `0` for the viewport only), so output from before the disconnect is still there.
 
 ### Desktop window (optional)
 

@@ -172,12 +172,12 @@ npm run check:logs
 2. 在标签页里直接打字、用方向键、按回车 → 行为和原生终端一致；手机群里看到对应的电脑侧输入。
 3. 按 `Ctrl+]` → 终端回到 shell 并提示「已退出（会话仍在后台运行）」，手机照常收发，daemon 不受影响。
 4. `node bin/fb.js list` → 列表包含该会话；`node bin/fb.js attach <别名>` → 重新接回，屏幕上先清屏再还原当前画面。
-5. 关掉标签页再 `attach` → 能接回，但**看不到断线前的滚动历史**（只有当前屏幕）。
+5. 关掉标签页再 `attach` → 能接回，默认还能往上翻到断线前最近 `attachScrollback` 行（默认 1000，上限 5000）；设 `attachScrollback: 0` 则只有当前屏幕。
 6. 如果 daemon 是从打包目录（`app.asar`）跑的，手机建群时标签页会跳过（日志 `terminal.open_skipped`，reason `no_entry`），电脑上不弹任何界面；用 `fb list` / `fb attach` 手动接。
 7. 在任意目录运行 `node bin/fb.js new` → 新建一个 Claude Code 会话并**直接进入**，不需要再 `attach`；`Ctrl+]` 同样只退终端。
 8. `npm run shortcut` → 桌面出现「飞书桥」快捷方式；双击后在 `~/feishu-workspace` 开一个 Windows Terminal 标签页并执行 `fb new`。
 
-- [ ] 🅒 自动开标签页、Ctrl+] 只退终端不断会话、list/attach 可用、无回滚历史、打包目录可手动接回、fb new 与桌面快捷方式可用
+- [ ] 🅒 自动开标签页、Ctrl+] 只退终端不断会话、list/attach 可用、attach 按 `attachScrollback` 回放历史、打包目录可手动接回、fb new 与桌面快捷方式可用
 
 ## 验收结论
 
