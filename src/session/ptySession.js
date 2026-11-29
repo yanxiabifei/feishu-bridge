@@ -1,3 +1,5 @@
+const path = require('node:path');
+
 const DEFAULT_COLS = 120;
 const DEFAULT_ROWS = 30;
 const READY_POLL_MS = 200;
@@ -31,6 +33,14 @@ const HOST_MARKER_VARS = [
 function childEnv(base) {
   const env = { ...base, FORCE_COLOR: '1', TERM: 'xterm-256color' };
   for (const k of HOST_MARKER_VARS) delete env[k];
+  // Stop hook 的命令是 `node "脚本" --session x`（见 agent/launcher.js）：不依赖执行 hook
+  // 的 shell 是 PowerShell 还是 Git Bash。这里把 node 所在目录预置进 PATH，保证 hook 一定能
+  // 解析到 node——daemon 从 Windows 侧启动时，继承来的 PATH 未必和用户终端里一致。
+  const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  const nodeDir = path.dirname(process.execPath);
+  const parts = String(env[pathKey] || '').split(path.delimiter).filter(Boolean);
+  if (!parts.some((p) => p.toLowerCase() === nodeDir.toLowerCase())) parts.unshift(nodeDir);
+  env[pathKey] = parts.join(path.delimiter);
   return env;
 }
 

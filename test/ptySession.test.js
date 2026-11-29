@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
 const { createPtySession } = require('../src/session/ptySession');
 const { createQueue } = require('../src/session/queue');
 
@@ -521,10 +522,21 @@ function envPath(env) {
   return key === undefined ? undefined : env[key];
 }
 
-test('ptyFactory 的 env 继承宿主 PATH', () => {
+// PATH 除了继承宿主，还要预置 node 所在目录：Stop hook 命令是 `node "脚本"`，
+// 不依赖执行 hook 的 shell 是 PowerShell 还是 Git Bash，但必须解析得到 node。
+function pathParts(value) {
+  return String(value || '').split(path.delimiter).filter(Boolean);
+}
+
+test('ptyFactory 的 env 继承宿主 PATH，且一定包含 node 所在目录', () => {
   const h = harness();
   h.ps.start();
-  assert.strictEqual(envPath(h.factoryCalls[0].opts.env), process.env.PATH);
+  const parts = pathParts(envPath(h.factoryCalls[0].opts.env));
+  const nodeDir = path.dirname(process.execPath).toLowerCase();
+  assert.ok(parts.some((x) => x.toLowerCase() === nodeDir), 'node 目录必须在 PATH 里');
+  for (const p of pathParts(process.env.PATH)) {
+    assert.ok(parts.some((x) => x.toLowerCase() === p.toLowerCase()), `${p} 应保留`);
+  }
 });
 
 // 先把桥从终端里起一遍就会发现：宿主是 Claude Code 时，环境里的会话标记会让子 claude
@@ -541,7 +553,12 @@ test('ptyFactory 的 env 剔除宿主 Claude Code 会话标记', () => {
     h.ps.start();
     const env = h.factoryCalls[0].opts.env;
     for (const k of markers) assert.strictEqual(k in env, false, `${k} 不应传给子进程`);
-    assert.strictEqual(envPath(env), process.env.PATH);
+    const parts = pathParts(envPath(env));
+    const nodeDir = path.dirname(process.execPath).toLowerCase();
+    assert.ok(parts.some((x) => x.toLowerCase() === nodeDir), 'node 目录必须在 PATH 里');
+    for (const p of pathParts(process.env.PATH)) {
+      assert.ok(parts.some((x) => x.toLowerCase() === p.toLowerCase()), `${p} 应保留`);
+    }
     assert.strictEqual(env.TERM, 'xterm-256color');
   } finally {
     for (const k of markers) {

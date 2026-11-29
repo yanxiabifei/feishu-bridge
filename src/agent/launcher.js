@@ -35,12 +35,15 @@ function ensureTrusted({ claudeJsonPath, cwd }) {
   return true;
 }
 
+// Claude Code 用哪个 shell 跑 hook 不固定：同一台机器上，旧的 Claude Code 用 PowerShell、
+// 新版用 Git Bash。按 SHELL/MSYSTEM 猜不可靠——daemon 从 Windows 侧启动时没有这些变量，
+// 猜出来的是 PowerShell，而实际执行的是 bash，`& "x.exe"` 直接语法错误。
+// 不猜：命令以小写 `node` 打头，三种 shell 里都不用特殊引用（PowerShell 只对开头带引号的
+// 路径要求 `&` 调用符）。node 的可执行目录由 childEnv 预置进子进程 PATH。
 function writeHookFile({ hooksDir, sessionId, hookScript }) {
   fs.mkdirSync(hooksDir, { recursive: true });
   const file = path.join(hooksDir, `${sessionId}.hook.json`);
-  // Windows 上 Claude Code 用 PowerShell 执行 hook 命令；开头带引号的路径必须用 `&` 调用，
-  // 否则 PowerShell 报 ParserError，hook 永远不会触发。
-  const command = `& "${process.execPath}" "${hookScript}" --session ${sessionId}`;
+  const command = `node "${hookScript}" --session ${sessionId}`;
   const doc = { hooks: { Stop: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] } };
   fs.writeFileSync(file, JSON.stringify(doc, null, 2));
   return file;
@@ -65,4 +68,6 @@ function buildLaunch(opts) {
   return prepareClaude(opts);
 }
 
-module.exports = { trustKey, ensureTrusted, writeHookFile, prepareClaude, buildLaunch };
+module.exports = {
+  trustKey, ensureTrusted, writeHookFile, prepareClaude, buildLaunch,
+};
