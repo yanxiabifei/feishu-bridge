@@ -2,6 +2,10 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.1.1] - 2026-12-17
+
+- 更新 Electron 打包工具的间接开发依赖 cross-spawn 至 7.1.2，minimatch 至 11.0.13，修复两项 Windows 命令及参数注入告警和一项匹配器缓存告警。运行时依赖和网络配置不变。
+
 ## [1.1.0] - 2026-12-17
 
 - 控制台分为终端会话和网络与直连两页。托盘可直达网络页，支持接口检测、可选飞书告警和域名管理。
