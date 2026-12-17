@@ -13,6 +13,7 @@ const DETACH_KEY = 0x1d; // Ctrl+]：退出当前终端，但不结束会话
 const HELP = `用法：
   fb new                           在当前目录新建一个 Claude Code 会话并接管
   fb attach <会话ID|ID前缀|别名>   把会话接到当前终端（Ctrl+] 退出）
+  fb direct status|list|check|watch|on|off|reload|add 域名|remove 域名   直连组件
   fb list                          列出会话
   fb delete [会话ID|ID前缀|别名]   删除会话（同时解散飞书群，不可恢复；不写目标就列出来选）
   fb <目标>                        等价于 fb attach <目标>
@@ -134,6 +135,7 @@ function run({
   cwd = process.cwd(),
   fsApi = fs,
 } = {}) {
+  if (argv[0] === 'direct') return require('../src/direct').run(argv.slice(1), stdout).then(code => { exit(code); return code; });
   const parsed = parseArgs(argv);
   if (parsed.cmd === 'help') { stdout.write(HELP); return Promise.resolve(0); }
   if (parsed.error) { stdout.write(`${parsed.error}\n`); return Promise.resolve(1); }

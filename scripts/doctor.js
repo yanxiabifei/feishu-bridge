@@ -30,6 +30,21 @@ function probeCommand(name) {
   return { ok: false, detail: `PATH 里找不到 ${value}` };
 }
 
+// 与桥接启动使用同一入口。只看退出码，避免把账号信息打印到诊断日志。
+function probeCodex(entry, run = require('node:child_process').spawnSync) {
+  const cli = probeCommand(entry);
+  if (!cli.ok) return cli;
+  const result = run(process.execPath, [entry, 'login', 'status'], {
+    timeout: 5000, windowsHide: true, stdio: 'ignore',
+  });
+  if (result.status === 0) return { ok: true, detail: cli.detail + '（已登录）' };
+  return {
+    ok: false,
+    detail: result.error ? '登录检查失败或超时' : '未能确认登录状态',
+    hint: '运行 codex login status 检查，未登录时运行 codex login',
+  };
+}
+
 function probeFile(file, missingDetail) {
   return fs.existsSync(file) ? { ok: true, detail: file } : { ok: false, detail: missingDetail };
 }
@@ -73,7 +88,7 @@ function main() {
 
   const report = buildReport({
     claude: probeCommand(config.claudeExe),
-    codex: probeCommand(config.codexEntry),
+    codex: probeCodex(config.codexEntry),
     wt: (() => {
       const exe = resolveTerminalCommand({ config });
       return exe ? { ok: true, detail: exe } : { ok: false, detail: '没装 Windows Terminal' };
@@ -100,4 +115,5 @@ function main() {
   process.exitCode = 1;
 }
 
-main();
+if (require.main === module) main();
+module.exports = { probeCodex };

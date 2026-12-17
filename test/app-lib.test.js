@@ -257,3 +257,20 @@ test('errorRoute：sessionId 对不上但类型对得上，仍按类型认领', 
   const win = { kind: 'session', sessionId: 's1', awaiting: 'restart' };
   assert.strictEqual(pickErrorTarget([win], { sessionId: 'other', replyTo: 'restart' }), win);
 });
+
+test('picker：会话有手机同款群名时优先用群名', () => {
+  const out = buildPicker({
+    projects: {},
+    sessions: [
+      { id: 'a', cwd: 'D:/live', alias: '卡牌', groupName: '修登录页', status: 'running', createdAt: 1 },
+    ],
+  });
+  assert.strictEqual(out.resumable[0].groupName, '修登录页');
+});
+
+test('format：有群名时标题和状态栏都跟手机一致', () => {
+  const at = new Date('2026-11-23T21:40:00').getTime();
+  const session = { groupName: '修登录页', alias: '卡牌', cwd: 'D:/x', createdAt: at };
+  assert.strictEqual(formatTitle(session), '修登录页 · 11-23 21:40');
+  assert.strictEqual(formatSyncLine({ session, at }), '已同步 · 修登录页 · 11-23 21:40');
+});

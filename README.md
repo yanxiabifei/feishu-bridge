@@ -9,6 +9,20 @@ No public IP, no port forwarding, no relay server. Everything goes through Feish
 [![test](https://github.com/yanxiabifei/feishu-bridge/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yanxiabifei/feishu-bridge/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+## Desktop console · v1.1
+
+Open **终端会话** from the tray to start Claude Code or Codex in Windows Terminal. **网络与直连** checks Codex, DeepSeek and Feishu on demand. Optional alerts run while the tray app stays open. The separate [Windows direct component](direct/README.md) manages exact domains through system-wide hosts mappings. Installing it and changing routes require administrator approval.
+
+| Terminal sessions | Network and routing |
+| --- | --- |
+| ![Terminal sessions](docs/images/sessions.png) | ![Network controls](docs/images/network.png) |
+
+Screenshots use sample data. [Release notes](https://github.com/yanxiabifei/feishu-bridge/releases/latest)
+
+## Trying Codex
+
+Run `codex login` under the Windows account that runs the daemon. Use `npm run doctor` to check login status. Choose “新建 Codex 会话” in the console or start a new group's first message with `codex: Reply only OK`. If the terminal asks you to trust a folder, review it on the PC. Queued messages resume when the prompt appears. The bridge skips startup update checks for its own Codex sessions, so update the CLI separately.
+
 ## What it does
 
 The daemon keeps the PTY, so a Feishu group stays bound to one terminal session and one directory. Messages from that group are written into the running terminal, and the screen is rendered back into a card. Closing a terminal tab or the console doesn't stop the session: it keeps running in the daemon until you end it from the phone, the console, or `fb delete`.
@@ -128,11 +142,6 @@ Sessions don't live in this window: clicking a row hands the session to Windows 
 
 This tool runs commands on your PC by design, with approvals turned off. It is provided "as is", without warranty of any kind; you are responsible for the commands you send, for the data and machines they can reach, and for keeping the bot account, App Secret and groups private. If that trade-off doesn't fit your use case, don't run it. See [SECURITY.md](SECURITY.md) for the threat model and how to report a vulnerability.
 
-## What it looks like
-
-<!-- TODO: phone screenshots — @bot in a group → reply card; DM "状态" / "列表".
-     Shooting and redaction requirements: docs/screenshots-guide.md; put them in docs/images/ and reference them here. -->
-
 ## Docs
 
 - [`docs/faq.md`](docs/faq.md): setup failures, no response, where the logs are
@@ -157,6 +166,10 @@ MIT © 2026 yanxiabifei. See [LICENSE](LICENSE); it carries the standard "as is,
 ## 中文说明
 
 这个工具把手机飞书群接到电脑上一个真实的终端会话，Claude Code / Codex 在这个会话里干活，结果回到群里。走飞书长连接，不需要公网 IP 或内网穿透。
+
+**从系统托盘打开飞书桥**，在「终端会话」选择 Claude Code 或 Codex，再选项目目录。程序会新建飞书群并打开 Windows Terminal。电脑新建的 Claude 会话会用首条有效输入和目录生成群名，可在配置中设置 `intakeEnabled` 为 `false` 关闭接待和自动命名。
+
+**「网络与直连」** 可以独立检测 Codex、DeepSeek 和飞书，也可以开启飞书异常告警。安装[可选直连组件](direct/README.md)后，可查看中继、心跳和登录任务，搜索、添加或移除域名。白名单影响本机所有应用，修改时会重启中继。仅使用终端无需安装该组件。
 
 日常用法：
 

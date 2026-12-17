@@ -75,3 +75,18 @@ test('每项缺失都带 hint，方便照抄命令', () => {
     if (!item.ok) assert.ok(item.hint.length > 0, `${item.name} 缺少 hint`);
   }
 });
+
+test('Codex 登录失败给出登录指引，不回显账号信息', () => {
+  const { probeCodex } = require('../scripts/doctor');
+  const run = (status) => (exe, args, opts) => {
+    assert.equal(exe, process.execPath);
+    assert.deepEqual(args, [__filename, 'login', 'status']);
+    assert.equal(opts.stdio, 'ignore');
+    return { status, stderr: 'private' };
+  };
+  assert.equal(probeCodex(__filename, run(0)).ok, true);
+  const report = buildReport(full({ codex: probeCodex(__filename, run(1)) }));
+  assert.equal(report.ok, true);
+  assert.match(report.checks.find(c => !c.ok).hint, /codex login/);
+  assert.doesNotMatch(JSON.stringify(report), /private/);
+});

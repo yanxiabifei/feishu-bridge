@@ -51,6 +51,8 @@ function createPtySession({
   let status = session.status === 'idle' ? 'starting' : (session.status || 'starting');
   let pty = null;
   let readyTimer = null;
+  let blockedSince = null;
+  let blockedNotified = false;
   let disposed = false;
   let exitEmitted = false;
   let screenDisposed = false;
@@ -133,6 +135,17 @@ function createPtySession({
       return;
     }
     if (status === 'idle' && queue.pending() > 0 && !queue.inFlight()) {
+      if (session.agent === 'codex' && !screen.inInputBox()) {
+        // 启动时可能先出现目录信任或登录菜单。保留队列，只提醒一次。
+        if (blockedSince === null) blockedSince = now();
+        if (!blockedNotified && screen.isReady() && now() - blockedSince >= 3000) {
+          blockedNotified = true;
+          emit({ type: 'codex-blocked' });
+        }
+        return;
+      }
+      blockedSince = null;
+      blockedNotified = false;
       queue.release();
     }
     // Codex 没有 Stop hook：画面静默稳定且回到输入框，就认为这一轮结束了
@@ -229,6 +242,8 @@ function createPtySession({
       return;
     }
     if (data.includes('\r') || data.includes('\n')) {
+      // 在电脑上确认 Codex 菜单不算新提问。
+      if (session.agent === 'codex' && !screen.inInputBox()) return;
       const seq = session.inputSeq + 1;
       session.inputSeq = seq;
       session.lastInput = { seq, origin: 'pc', text: screen.inputLine(), at: now() };

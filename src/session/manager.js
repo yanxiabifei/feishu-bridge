@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { decide, runIntakeCli } = require('./intake');
+const { decide, runIntakeCli, buildNamePrompt, cleanName } = require('./intake');
 const { cleanCodexSnapshot } = require('./codexOutput');
 const { loadProjects } = require('../projects');
 const paths = require('../paths');
@@ -36,6 +36,7 @@ function createManager({
   getProjects = null,
   mediaRoot = paths.MEDIA,
   runIntake = null,
+  runNameIntake = null,
   hooksDir = null,
   onSessionCreated = null,
 }) {
@@ -180,7 +181,10 @@ function createManager({
     // 一轮的「发起输入」以 turn-start / pc-input 为准：排队中的下一条或者中途在电脑上
     // 敲的字都会改写 lastInput，拿它给本轮定稿会把回复挂到错误的提问上。
     if (e.type === 'turn-start') turnInputs.set(record.id, { seq: e.seq, origin: e.origin, text: e.text });
-    if (e.type === 'pc-input') turnInputs.set(record.id, e.input || null);
+    if (e.type === 'pc-input') {
+      turnInputs.set(record.id, e.input || null);
+      nameFromFirstInput(record, e.input);
+    }
 
     if (e.type === 'data') {
       if (ipc && ipc.broadcast) {
@@ -198,6 +202,10 @@ function createManager({
       }
       if (ipc && ipc.broadcast) ipc.broadcast({ type: 'session', session: record });
     }
+    if (e.type === 'codex-blocked' && record.chatId) {
+      enqueueWork(() => api.sendText(record.chatId,
+        'Codex 还没进入输入框，消息仍在排队。请在电脑上查看 Codex 终端，检查登录或目录信任提示。只确认你信任的目录，进入输入框后会自动发送。'));
+    }
     if (e.type === 'turn-start') {
       record.turnSeq = (record.turnSeq || 0) + 1;
       // 这里必须当场捕获轮次号：若在闭包里再读 record.turnSeq，Stop 先到并自增后
@@ -209,7 +217,7 @@ function createManager({
       if (record.resuming) enqueueWork(() => retryWithoutResume(record));
       else enqueueWork(() => notifyCrash(record, e));
     }
-    if (e.type === 'turn-end') enqueueWork(() => pushScreenOutput(record));
+    if (e.type === 'turn-end') queueScreenOutput(record);
     if (e.type === 'turn-end' && e.guard === 'idle') {
       // 看门狗兜底：Stop 一直不来，处理中卡片就地收尾，别让它永远转圈。
       // 自增轮次号让仍在飞行中的建卡任务失效，否则它会在收尾之后再发一张废卡。
@@ -285,6 +293,38 @@ function createManager({
       // 没 im:chat 权限之类的情况不阻断建会话
       log.warn('自动改群名失败', { chatId: record.chatId, message: errMessage(err) });
     }
+  }
+
+  // 电脑新建的会话：手机建群靠第一句话起群名，电脑这边就等用户在终端敲的第一条。
+  // 只试一次；空行和斜杠命令不算「要做什么」，等真正说事的那条再起。
+  // 命名只是锦上添花：慢一点、失败了都只记日志，绝不耽误会话本身。
+  function nameFromFirstInput(record, input) {
+    if (!runNameIntake || record.createdFrom !== 'pc' || config.intakeEnabled === false) return;
+    // 本机 Codex 会话不把用户输入额外发给 Claude 命名。
+    if (record.agent !== 'claude') return;
+    if (record.groupName || record.nameAttempted) return;
+    const text = String((input && input.text) || '').trim();
+    if (!text || text.startsWith('/')) return;
+    record.nameAttempted = true;
+    enqueueWork(async () => {
+      let out;
+      try {
+        out = await runNameIntake({
+          prompt: buildNamePrompt({ text, cwd: record.cwd }),
+          timeoutMs: config.intakeTimeoutMs,
+        });
+      } catch (err) {
+        log.warn('自动起群名失败', { sessionId: record.id, message: errMessage(err) });
+        return;
+      }
+      const name = cleanName(out && out.groupName);
+      if (!name) return;
+      record.groupName = name;
+      upsertSession(record);
+      if (ipc && ipc.broadcast) ipc.broadcast({ type: 'session', session: record });
+      log.info?.('session.auto_named', { sessionId: record.id, name });
+      await renameGroupOnce(record);
+    });
   }
 
   async function createFromPhone({ chatId, chatName, text, media = null, agent = 'claude' }) {
@@ -411,6 +451,8 @@ function createManager({
     const chatName = `${label} · ${stamp(now())}`;
     const chatId = await api.createGroup(chatName, [config.ownerOpenId]);
     const record = newRecord({ chatId, chatName, cwd, alias, agent });
+    // 电脑新建的会话还没有群名：等终端里敲出第一条，再用它起名（和手机建群一致）
+    record.createdFrom = 'pc';
     upsertSession(record);
     try {
       spawn(record);
@@ -616,7 +658,8 @@ function createManager({
   }
 
   // Codex 没有 Stop hook：轮次结束时把屏上最近画面推回群里当回复
-  async function pushScreenOutput(record) {
+  // 在下一条排队消息写入终端前固定本轮输入和画面，只把网络请求放到异步队列。
+  function queueScreenOutput(record) {
     if (record.agent !== 'codex') return;
     const ps = sessions.get(record.id);
     if (!ps || ['error', 'closed', 'closing', 'interrupted'].includes(record.status)) return;
@@ -632,13 +675,14 @@ function createManager({
     const lead = fromPc
       ? `🖥 你刚在电脑上问：${String(input.text).replace(/\s+/g, ' ').slice(0, 80)}`
       : '🖥 这一轮跑完了：';
-    try {
-      await api.sendCard(record.chatId, cards.screenOutputCard({
-        lead, text: snap, agent: record.agent, cwd: record.cwd,
-      }));
-    } catch (err) {
-      log.warn('画面推送失败', { chatId: record.chatId, message: String((err && err.message) || err) });
-    }
+    const { chatId, agent, cwd } = record;
+    enqueueWork(async () => {
+      try {
+        await api.sendCard(chatId, cards.screenOutputCard({ lead, text: snap, agent, cwd }));
+      } catch (err) {
+        log.warn('画面推送失败', { chatId, message: String((err && err.message) || err) });
+      }
+    });
   }
 
   async function closeSession(sessionId, {

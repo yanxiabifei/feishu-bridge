@@ -88,6 +88,7 @@
 
 - 一个 `chat_id` ↔ 一个会话 ↔ 一个目录。中途换目录等于开新会话。
 - 别名（`state/projects.json`）最长 20 个字符（`router.js` 的 `ALIAS_MAX`，改名校验同源），群里用别名指代目录。
+- 手机建群时群名来自无头接待（`src/session/intake.js`）；电脑新建的会话没有「第一句话」，就用终端里敲的第一条起名（≤20 字，空行与 `/` 开头的命令跳过，只试一次），改掉飞书群名并广播给控制台。
 - 私聊是总控面板（`src/control.js`），只读状态、发消息，不建会话、不碰 PTY。
 - 群解散事件可能延迟或丢失：长连接正常时事件即时到达，巡检只是保险（30 秒一查）；长连接断开时事件收不到，巡检就是唯一手段（5 秒一查）。
 
@@ -133,7 +134,7 @@ src/
   session/  manager、ptySession、queue、router
   screen.js ipc.js control.js doctor.js config.js store.js projects.js paths.js secrets.js log.js
   windowLaunch.js terminalLaunch.js（终端标签页）
-test/       37 个测试文件，含 pty 泄漏、屏幕真实解析、e2e
+test/       38 个测试文件，含 pty 泄漏、屏幕真实解析、e2e
 scripts/    autostart（计划任务）、check-logs、doctor（环境自检）、install-electron（补 Electron 二进制）
 ```
 
@@ -141,7 +142,7 @@ scripts/    autostart（计划任务）、check-logs、doctor（环境自检）�
 
 ```bash
 npm run doctor      # 环境自检：Node / Claude Code / Codex / wt / Electron / dist / 凭据
-npm test            # 652 个用例，离线，约 9 秒
+npm test            # 666 个用例，离线，约 9 秒
 npm run test:e2e    # 离线端到端（假 agent，不需要真 claude）
 ```
 
@@ -157,3 +158,7 @@ CI 在 `.github/workflows/test.yml`，`windows-latest` × Node 22/24。
 4. 不能接管已在 Windows Terminal 里运行的 claude 会话。
 5. 群解散事件丢失时最坏约 30 秒才收尾（长连接断开时巡检自动提速到 5 秒）。
 6. macOS / Linux 未验证：依赖 ConPTY、DPAPI、PowerShell。
+
+## 网络与直连
+
+控制台通过受限 IPC 调用 app/lib/network.js。状态读取使用安装目录中的 ctl.py，修改操作经本机确认后单独请求管理员权限。检测与飞书告警复用 src/direct.js，托盘进程退出时停止它创建的 watch 子进程。中继由独立登录任务启动，生命周期与会话、控制台分离。

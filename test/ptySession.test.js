@@ -902,3 +902,23 @@ test('pty.kill 抛错时 kill 仍然发出 exit 并释放屏幕', () => {
   assert.strictEqual(h.events.filter((e) => e.type === 'exit').length, 1);
   assert.strictEqual(h.disposeCalls, 1, '屏幕必须释放，否则 xterm 的定时器会泄漏');
 });
+
+test('Codex 目录确认期间只提醒一次，电脑确认后自动发送原消息', () => {
+  const h = harness({ agent: 'codex' });
+  h.ps.start();
+  h.setInBox(false);
+  h.ps.submitText('第一问', 'phone');
+  h.ps.pollReady();
+  h.ps.pollReady();
+  h.setNow(5000);
+  h.ps.pollReady();
+  h.ps.pollReady();
+  assert.strictEqual(h.events.filter(e => e.type === 'codex-blocked').length, 1);
+  assert.deepStrictEqual(h.written, []);
+  h.ps.onPcKeys('\r');
+  assert.strictEqual(h.ps.status, 'idle');
+  h.setInBox(true);
+  h.ps.pollReady();
+  assert.deepStrictEqual(h.written, ['\r', '\x1b[200~第一问\x1b[201~\r']);
+  h.ps.kill();
+});

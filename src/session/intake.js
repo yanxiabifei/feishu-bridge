@@ -16,6 +16,16 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
+// 电脑新建的会话没有手机那边的第一句话，只让模型看一眼终端里敲的第一条给群起个名
+const NAME_SCHEMA = {
+  type: 'object',
+  properties: {
+    groupName: { type: 'string' },
+  },
+  required: ['groupName'],
+  additionalProperties: false,
+};
+
 function normPath(p) {
   return String(p || '').replace(/\//g, '\\').toLowerCase();
 }
@@ -58,6 +68,17 @@ function buildPrompt({ text, aliases, defaultCwd, forcedCwd }) {
   return lines.join('\n');
 }
 
+// 电脑新建的会话：拿用户在终端里敲的第一条起群名，和手机建群时一样能一眼看出在做什么
+function buildNamePrompt({ text, cwd }) {
+  return [
+    '你只做一件事：给这个编程会话起一个飞书群名，不执行任何实际操作（你也没有工具）。',
+    `工作目录：${cwd}`,
+    `用户的第一句话：${text}`,
+    '',
+    '要求：groupName 不超过 20 个字，一眼能看出在做什么；不要引号，不要堆标点。',
+  ].join('\n');
+}
+
 function compose({ rawText, cwd, prompt, note }) {
   const tail = note ? `。${note}` : '';
   return `（前台接待备忘：用户原话「${rawText}」；工作目录 ${cwd}${tail}）\n\n${prompt}`;
@@ -88,12 +109,12 @@ function parseCliOutput(stdout) {
 }
 
 // 真跑一次无头 claude：一次对话、不落盘、进程退出即消失
-function runIntakeCli({ prompt, timeoutMs = 20000, cwd, exe = 'claude', env = process.env }) {
+function runCli({ prompt, schema, timeoutMs = 20000, cwd, exe = 'claude', env = process.env }) {
   return new Promise((resolve, reject) => {
     const args = [
       '-p', prompt,
       '--output-format', 'json',
-      '--json-schema', JSON.stringify(SCHEMA),
+      '--json-schema', JSON.stringify(schema),
       '--tools', '',
       '--exclude-dynamic-system-prompt-sections',
       '--no-session-persistence',
@@ -112,6 +133,14 @@ function runIntakeCli({ prompt, timeoutMs = 20000, cwd, exe = 'claude', env = pr
       resolve(out);
     });
   });
+}
+
+function runIntakeCli(opts) {
+  return runCli({ ...opts, schema: SCHEMA });
+}
+
+function runNameCli(opts) {
+  return runCli({ ...opts, schema: NAME_SCHEMA });
 }
 
 function applyDecision(base, out, { aliases, exists }) {
@@ -181,4 +210,6 @@ async function decide({
   return applyDecision(base, out, { aliases, exists });
 }
 
-module.exports = { decide, runIntakeCli, parseCliOutput, buildPrompt };
+module.exports = {
+  decide, runIntakeCli, runNameCli, parseCliOutput, buildPrompt, buildNamePrompt, cleanName,
+};

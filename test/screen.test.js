@@ -260,3 +260,11 @@ test('resize / dispose 透传', () => {
   assert.strictEqual(terminal().disposed, true);
   assert.strictEqual(screen.isReady(), false);
 });
+
+test('Codex 模型页脚和空白填充不挡输入，目录确认菜单仍然拦截', () => {
+  const { screen, terminal } = setup();
+  terminal().lines = ['› Ask Codex to do anything', ' ', 'gpt-5.1-codex high · D:/work', '? for shortcuts'];
+  assert.strictEqual(screen.inInputBox(), true);
+  terminal().lines = ['› 1. Trust and continue', '  2. Quit', 'enter continue · esc quit', ' '];
+  assert.strictEqual(screen.inInputBox(), false);
+});

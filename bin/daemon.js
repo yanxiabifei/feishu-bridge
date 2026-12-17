@@ -18,6 +18,7 @@ const { createScreen } = require('../src/screen');
 const { createQueue } = require('../src/session/queue');
 const { createPtySession } = require('../src/session/ptySession');
 const { createManager } = require('../src/session/manager');
+const { runNameCli } = require('../src/session/intake');
 const { startIpc } = require('../src/ipc');
 const { createTerminalLauncher } = require('../src/terminalLaunch');
 
@@ -196,6 +197,13 @@ async function createDaemon({ deps = {} } = {}) {
     ipc,
     hooksDir: pathsApi.HOOKS,
     getProjects: getProjectsFn,
+    // 电脑新建的会话：终端里敲的第一条交给无头 claude 起群名，和手机建群一致
+    runNameIntake: ({ prompt, timeoutMs }) => runNameCli({
+      prompt,
+      timeoutMs,
+      exe: config.claudeExe,
+      cwd: config.defaultCwd,
+    }),
     // 电脑自己新建的会话（选择器里点的 / fb new）：用户就在终端跟前，什么都不用弹。
     // 手机建群的：开终端标签页；开不出来也不再有窗口兜底，什么都不弹。
     onSessionCreated: (record, source) => {

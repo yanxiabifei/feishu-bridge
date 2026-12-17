@@ -48,3 +48,7 @@ npm run check:logs
 ```
 
 它用本机保存的 App Secret 和当前环境里的 `ANTHROPIC_AUTH_TOKEN` 做精确匹配，扫描 `logs/` 下的日志；读不到凭据或没有配置凭据时会报错/跳过（不算通过）。通过之后仍然请人工再看一眼。
+
+## Optional Windows direct routing
+
+The separate direct component modifies the system hosts file and runs an elevated logon task. Exact listed domains can bypass a proxy for all local applications. Review the Python installation and domain list before enabling it. HTTPS is forwarded without installing a certificate. The network panel requires confirmation for routing changes. Health probes contact the three displayed services without account credentials. Alerts are opt-in and use the configured Feishu chat. See [direct component details](direct/README.md).

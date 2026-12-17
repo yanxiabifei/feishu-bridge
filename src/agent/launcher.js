@@ -61,7 +61,7 @@ function buildLaunch(opts) {
   if (opts.session.agent === 'codex') {
     return {
       file: process.execPath,
-      args: [opts.config.codexEntry, ...opts.config.codexArgs],
+      args: [opts.config.codexEntry, '-c', 'check_for_update_on_startup=false', ...opts.config.codexArgs],
       cwd: opts.session.cwd,
     };
   }

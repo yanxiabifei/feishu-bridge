@@ -30,9 +30,9 @@ function buildReport({
     '本项目依赖 ConPTY / DPAPI / PowerShell，目前只支持 Windows 10/11');
 
   add('Claude Code CLI', 'required', !!(claude && claude.ok), detailOf(claude),
-    '每个会话都在 claude 里跑：https://docs.claude.com/en/docs/claude-code/setup ，装完确认 claude --version 能跑');
+    '默认会话和智能分流需要 Claude Code：https://docs.claude.com/en/docs/claude-code/setup ，装完确认 claude --version 能跑');
   add('Codex CLI（可选）', 'optional', !!(codex && codex.ok), detailOf(codex),
-    '只有 Codex 会话需要：npm install -g @openai/codex');
+    (codex && codex.hint) || '只有 Codex 会话需要：npm install -g @openai/codex');
   add('Windows Terminal（可选）', 'optional', !!(wt && wt.ok), detailOf(wt),
     '手机建群要自动弹标签页才需要：winget install Microsoft.WindowsTerminal ；没装也能用 fb attach 手动接');
   add('Electron 二进制（可选）', 'optional', !!(electron && electron.ok), detailOf(electron),

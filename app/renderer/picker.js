@@ -175,7 +175,7 @@ function render() {
       meta.push(tagEl(STATUS_LABEL[s.status] || s.status || '空闲', s.status));
       addRow(rows, {
         key: `session:${s.id}`,
-        name: s.alias || dirName(s.cwd) || s.id,
+        name: s.groupName || s.alias || dirName(s.cwd) || s.id,
         path: s.cwd,
         meta,
         activate: () => openSession(s.id),
@@ -278,7 +278,7 @@ document.addEventListener('keydown', (event) => {
     window.close();
     return;
   }
-  if (event.target && event.target.id === 'retry') return;
+  if (!document.getElementById('network').hidden || event.target.closest?.('nav, button, input')) return;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     move(1);

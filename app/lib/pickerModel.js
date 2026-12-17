@@ -31,6 +31,8 @@ function buildPicker({ projects = {}, sessions = [], limit = RECENT_LIMIT } = {}
     .map((s) => ({
       id: s.id,
       alias: aliasByCwd.get(s.cwd) || s.alias || dirName(s.cwd),
+      // 手机那边看到的群名；有就优先显示，和手机保持一致
+      groupName: s.groupName || null,
       cwd: s.cwd || '',
       agent: s.agent || null,
       status: s.status || 'idle',

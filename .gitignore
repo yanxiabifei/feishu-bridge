@@ -5,3 +5,8 @@ dist/
 *.log
 
 .worktrees/
+direct/__pycache__/
+direct/whitelist.txt
+direct/hosts.bak
+direct/python.txt
+direct/logs/

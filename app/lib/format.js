@@ -18,11 +18,14 @@ function mmddhhmm(ts) {
   return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// 窗口标题：<别名> · MM-DD HH:mm（别名优先，其次目录名）
+// 窗口标题：<群名> · MM-DD HH:mm（群名优先，与手机一致；其次别名、目录名）
 // 时间戳只取会话自己的创建时间：没有就不写，绝不拿「现在」冒充。
 function formatTitle(session) {
   if (!session) return '飞书桥';
-  const name = session.alias || String(session.cwd || '').split(/[\\/]/).filter(Boolean).pop() || session.id;
+  const name = session.groupName
+    || session.alias
+    || String(session.cwd || '').split(/[\\/]/).filter(Boolean).pop()
+    || session.id;
   const stamp = mmddhhmm(session.createdAt);
   return stamp ? `${name} · ${stamp}` : name;
 }
@@ -33,7 +36,12 @@ function formatSyncLine({ session, at = Date.now(), state = 'synced' } = {}) {
     : state === 'reconnecting' ? '重连中'
       : state === 'closed' ? '已断开' : '连接中';
   const parts = [head];
-  if (session) parts.push(session.alias || String(session.cwd || '').split(/[\\/]/).filter(Boolean).pop() || '会话');
+  if (session) {
+    parts.push(session.groupName
+      || session.alias
+      || String(session.cwd || '').split(/[\\/]/).filter(Boolean).pop()
+      || '会话');
+  }
   const stamp = mmddhhmm(at);
   if (stamp) parts.push(stamp);
   return parts.join(' · ');

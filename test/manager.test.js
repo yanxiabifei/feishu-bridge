@@ -49,7 +49,7 @@ function fakeApi(overrides = {}) {
 
 function setup({
   apiOverrides, fsApi, getProjects, now, projects, spawnThrows = false, ipc: ipcArg = null, configOverrides, log: logArg = null,
-  runIntake = null, hooksDir = null, onSessionCreated = null,
+  runIntake = null, runNameIntake = null, hooksDir = null, onSessionCreated = null,
 } = {}) {
   const store = fakeStore();
   const { api, calls } = fakeApi(apiOverrides);
@@ -116,6 +116,7 @@ function setup({
     ipc,
     hooksDir,
     runIntake,
+    runNameIntake,
     onSessionCreated,
     mediaRoot: 'D:/media',
     now: now || (() => new Date(2026, 10, 23, 21, 40).getTime()),
@@ -2033,4 +2034,107 @@ test('onSessionCreated：回调异步 reject 也只记 warn，会话照建', asy
 
   assert.ok(store.get(rec.id), '会话记录没写进 store');
   assert.ok(log.warns.some(([m]) => m === 'window.notify_failed'), JSON.stringify(log.warns));
+});
+
+test('电脑新建的会话：终端里敲的第一条自动起群名，并改飞书群名', async () => {
+  const seen = [];
+  const h = setup({
+    configOverrides: { intakeEnabled: true },
+    runNameIntake: async (args) => { seen.push(args); return { groupName: '修复登录页跳转' }; },
+  });
+  const rec = await h.manager.createFromPc({ cwd: 'D:/card' });
+  h.spawned[0].emit({ type: 'pc-input', input: { seq: 1, origin: 'pc', text: '帮我看看登录页为什么跳错', at: 1 } });
+  await h.manager._drain();
+
+  assert.strictEqual(seen.length, 1);
+  assert.ok(seen[0].prompt.includes('帮我看看登录页为什么跳错'));
+  assert.ok(seen[0].prompt.includes('D:/card'));
+  assert.strictEqual(rec.groupName, '修复登录页跳转');
+  const renamed = h.calls.filter((c) => c[0] === 'renameChat').at(-1);
+  assert.deepStrictEqual(renamed, ['renameChat', 'oc_new', '修复登录页跳转']);
+  const last = h.broadcasts.filter((m) => m.type === 'session').at(-1);
+  assert.strictEqual(last.session.groupName, '修复登录页跳转');
+});
+
+test('自动起名：空行、斜杠命令不触发，只起一次', async () => {
+  let calls = 0;
+  const h = setup({ configOverrides: { intakeEnabled: true }, runNameIntake: async () => { calls += 1; return { groupName: '干活的会话' }; } });
+  const rec = await h.manager.createFromPc({ cwd: 'D:/card' });
+  const ps = h.spawned[0];
+  ps.emit({ type: 'pc-input', input: { seq: 1, origin: 'pc', text: '   ', at: 1 } });
+  ps.emit({ type: 'pc-input', input: { seq: 2, origin: 'pc', text: '/compact', at: 2 } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 0);
+
+  ps.emit({ type: 'pc-input', input: { seq: 3, origin: 'pc', text: '真的开工', at: 3 } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 1);
+  assert.strictEqual(rec.groupName, '干活的会话');
+
+  ps.emit({ type: 'pc-input', input: { seq: 4, origin: 'pc', text: '再改一处', at: 4 } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 1, '已经有群名了，不再起第二次');
+});
+
+test('自动起名失败：只记日志，会话照常', async () => {
+  const log = fakeLog();
+  const h = setup({
+    log,
+    configOverrides: { intakeEnabled: true },
+    runNameIntake: async () => { throw new Error('超时'); },
+  });
+  const rec = await h.manager.createFromPc({ cwd: 'D:/card' });
+  h.spawned[0].emit({ type: 'pc-input', input: { seq: 1, origin: 'pc', text: '干活', at: 1 } });
+  await h.manager._drain();
+
+  assert.strictEqual(rec.groupName, null);
+  assert.ok(log.warns.some(([m]) => m.includes('自动起群名失败')), JSON.stringify(log.warns));
+});
+
+test('手机建群的会话照样不跑自动起名', async () => {
+  let calls = 0;
+  const h = setup({ configOverrides: { intakeEnabled: true }, runNameIntake: async () => { calls += 1; return { groupName: 'x' }; } });
+  await h.manager.createFromPhone({ chatId: 'oc_1', chatName: '卡牌', text: '卡牌 加个技能' });
+  h.spawned[0].emit({ type: 'pc-input', input: { seq: 1, origin: 'pc', text: '电脑上补一句', at: 1 } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 0);
+});
+
+test('Codex 排队提醒发到原群，下一轮不会覆盖上一轮的卡片', async () => {
+  const h = setup();
+  await h.manager.createFromPhone({ chatId: 'oc_1', chatName: '卡牌', text: '卡牌 codex 写个快排' });
+  const ps = h.spawned[0];
+  ps.emit({ type: 'ready' });
+  ps.emit({ type: 'codex-blocked' });
+  await h.manager._drain();
+  assert.ok(h.calls.some(([kind, id, text]) =>
+    kind === 'sendText' && id === 'oc_1' && text.includes('仍在排队')));
+  ps.emit({ type: 'pc-input', input: { origin: 'pc', text: '第一问' } });
+  ps.screenText = '第一答';
+  ps.emit({ type: 'turn-end' });
+  ps.emit({ type: 'turn-start', origin: 'phone', text: '第二问' });
+  ps.screenText = '第二答';
+  await h.manager._drain();
+  const body = JSON.stringify(h.calls.filter(c => c[0] === 'sendCard').at(-1)[2].body);
+  assert.match(body, /第一问/);
+  assert.match(body, /第一答/);
+  assert.doesNotMatch(body, /第二/);
+});
+
+test('电脑新建 Codex 会话不把首条输入发给 Claude 命名', async () => {
+  let calls = 0;
+  const h = setup({ configOverrides: { intakeEnabled: true }, runNameIntake: async () => { calls += 1; } });
+  await h.manager.createFromPc({ cwd: 'D:/card', agent: 'codex' });
+  h.spawned[0].emit({ type: 'pc-input', input: { origin: 'pc', text: '写一个测试' } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 0);
+});
+
+test('关闭接待时电脑新建 Claude 会话不调用自动起名', async () => {
+  let calls = 0;
+  const h = setup({ configOverrides: { intakeEnabled: false }, runNameIntake: async () => { calls++; } });
+  await h.manager.createFromPc({ cwd: 'D:/card', agent: 'claude' });
+  h.spawned[0].emit({ type: 'pc-input', input: { origin: 'pc', text: '写一个测试' } });
+  await h.manager._drain();
+  assert.strictEqual(calls, 0);
 });

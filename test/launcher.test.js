@@ -148,6 +148,6 @@ test('buildLaunch：codex 走 node + codex.js', () => {
   };
   const l = buildLaunch({ session: { agent: 'codex', cwd: 'D:/w' }, config });
   assert.strictEqual(l.file, process.execPath);
-  assert.deepStrictEqual(l.args, ['C:/npm/codex.js', '--dangerously-bypass-approvals-and-sandbox']);
+  assert.deepStrictEqual(l.args, ['C:/npm/codex.js', '-c', 'check_for_update_on_startup=false', '--dangerously-bypass-approvals-and-sandbox']);
   assert.strictEqual(l.cwd, 'D:/w');
 });

@@ -22,6 +22,33 @@
     </div>
   </header>
 
+  <nav aria-label="控制台页面">
+    <button id="sessions-tab" aria-pressed="true">终端会话</button>
+    <button id="network-tab" aria-pressed="false">网络与直连</button>
+  </nav>
+  <section id="network" hidden>
+    <div class="net-head"><h2>直连保护</h2><span id="summary"></span>
+      <button data-action="status">刷新</button>
+      <button data-action="reload">重载</button><button id="power" data-action="on">启动</button>
+    </div>
+    <div id="metrics"></div>
+    <div id="net-message" role="status"></div>
+    <div class="net-head"><h2>接口连通性</h2><span id="checked">尚未检测</span>
+      <button id="watch" data-action="watch">开启飞书告警</button>
+      <button data-action="check" class="primary">立即检测</button>
+    </div>
+    <div id="probes"></div>
+    <p id="watch-info"></p>
+    <div class="net-head"><h2>直连白名单</h2><span id="count"></span>
+      <input id="search" type="search" placeholder="搜索域名" aria-label="搜索域名">
+    </div>
+    <form id="add-host">
+      <input id="domain" aria-label="完整域名" placeholder="输入完整域名，如 api.example.com" maxlength="253" required>
+      <button data-action="add">＋ 添加域名</button>
+    </form>
+    <p id="hint">仅匹配完整域名。修改会重启中继，影响本机所有程序。</p>
+    <div id="hosts"></div>
+  </section>
   <div id="banner" class="banner" role="alert" hidden></div>
 
   <main id="list" class="list" role="listbox" aria-label="会话列表"></main>
@@ -46,5 +73,6 @@
   </footer>
 
   <script src="picker.js"></script>
+  <script src="network.js"></script>
 </body>
 </html>

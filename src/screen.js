@@ -164,7 +164,9 @@ function createScreen({
       // 弹窗选项（"Yes, I trust this folder"）与菜单项（"2. No..."）都不满足。
       for (let i = idx + 1; i < lines.length; i += 1) {
         const line = lines[i];
-        if (line.text === '') continue;
+        if (!line.text.trim()) continue;
+        // Codex 的模型和目录状态栏会随版本变化，只接受明确的模型前缀和分隔符。
+        if (/^\s*›/.test(lines[idx].text) && /^\s*gpt-[\w.-]+\s+[^·]*·\s*\S/i.test(line.text)) continue;
         if (line.wrapped) continue;
         if (STATUS_RE.test(line.text)) continue;
         return false;

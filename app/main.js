@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage,
+  app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, screen,
 } = require('electron');
 const WebSocket = require('ws');
 const { readEndpoint, buildWsUrl } = require('./lib/endpoint');
@@ -18,6 +18,9 @@ const { buildPicker } = require('./lib/pickerModel');
 const { closeChoices } = require('./lib/closePrompt');
 const { pickErrorTarget } = require('./lib/errorRoute');
 const { formatTitle, formatSyncLine } = require('./lib/format');
+const { trayIconCandidates, shellTrayIconSize } = require('./lib/icons');
+const { requestWake, watchWake } = require('./lib/wake');
+const { raiseWindow } = require('./lib/raise');
 const { createTerminalBridge, reasonText } = require('./lib/terminal');
 
 const ACTIVE = (status) => !['closed', 'closing'].includes(status);
@@ -169,17 +172,6 @@ function onTransportChange(state) {
   }
 }
 
-// 把窗口真正拉到用户眼前：Windows 前台锁有时只让窗口在任务栏闪，
-// 临时置顶一下再取消是最省事、又不限制用户操作的写法。
-function raiseWindow(win) {
-  if (!win || win.isDestroyed()) return;
-  if (win.isMinimized()) win.restore();
-  win.setAlwaysOnTop(true);
-  win.show();
-  win.focus();
-  win.setAlwaysOnTop(false);
-}
-
 function openSessionWindow(sessionId) {
   const existing = sessionWindows.get(sessionId);
   if (existing && !existing.isDestroyed()) {
@@ -222,7 +214,7 @@ function openSessionWindow(sessionId) {
   sessionWindows.set(sessionId, win);
 
   win.loadFile(path.join(__dirname, 'renderer', 'session.html'));
-  win.once('ready-to-show', () => raiseWindow(win));
+  win.once('ready-to-show', () => raiseAfterShow(win));
   win.webContents.on('did-finish-load', () => {
     entry.loaded = true;
     pushSessionMeta(entry);
@@ -344,7 +336,7 @@ function terminalBridge() {
 }
 
 function sessionLabel(record) {
-  return (record && (record.alias || record.chatName)) || '';
+  return (record && (record.groupName || record.alias || record.chatName)) || '';
 }
 
 // create 回包到了：后台已经建好会话，现在只差把它接到终端上。
@@ -516,10 +508,27 @@ function onDaemonMessage(msg) {
   if (type === 'error') { routeError(msg); return; }
 }
 
+const network = require('./lib/network').createNetwork({
+  stateDir: () => locateStateDir({ appPath: app.getAppPath() }),
+  confirm: async (win, message, detail) => {
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'warning', buttons: ['取消', '继续'], defaultId: 0, cancelId: 0, message, detail,
+    });
+    return response === 1;
+  },
+});
+app.on('before-quit', network.stop);
+ipcMain.handle('bridge:network', async (event, action, host) => {
+  const entry = windows.get(event.sender.id);
+  if (entry?.kind !== 'picker' || event.senderFrame !== event.sender.mainFrame) return { error: '无权操作' };
+  try { return await network.invoke(entry.win, action, host); }
+  catch (err) { return { error: err.message }; }
+});
+
 function openPicker() {
   const win = new BrowserWindow({
-    width: 640,
-    height: 640,
+    width: 750,
+    height: 740,
     minWidth: 520,
     minHeight: 420,
     title: '飞书桥 · 控制台',
@@ -547,9 +556,14 @@ function openPicker() {
   const id = win.webContents.id;
   windows.set(id, entry);
   win.loadFile(path.join(__dirname, 'renderer', 'picker.html'));
+  // 新建的控制台也要到前台（快捷方式/托盘点开的都是这条路）。
+  // 不能挂在 ready-to-show 上：冷启动时这个事件不一定来，窗口出来了却一直等不到，
+  // 用户看到的就是「点了没反应」。did-finish-load 一定会来，这时窗口也已经上屏，
+  // 紧跟的 min/restore 才真的抢得到前台。
   win.webContents.on('did-finish-load', () => {
     pushPicker(entry);
     requestLists(entry);
+    raiseWindow(win);
   });
   win.on('closed', () => {
     windows.delete(id);
@@ -770,6 +784,12 @@ function refreshTrayMenu() {
   const supported = app.isPackaged; // 开发模式不碰注册表
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开控制台', click: () => showPicker() },
+    { label: '网络与直连', click: () => {
+      const win = showPicker();
+      const open = () => sendEffect(entryOf(win), { type: 'network' });
+      if (win.webContents.isLoading()) win.webContents.once('did-finish-load', open);
+      else open();
+    } },
     { type: 'separator' },
     {
       label: '开机启动',
@@ -786,9 +806,20 @@ function refreshTrayMenu() {
 
 function createTray() {
   if (tray) return tray;
-  let icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'tray.png'));
-  if (icon.isEmpty()) icon = nativeImage.createEmpty(); // 图标丢了也要能起来，菜单还在
+  const assets = path.join(__dirname, 'assets');
+  let icon = null;
+  for (const file of trayIconCandidates(assets)) {
+    icon = nativeImage.createFromPath(file);
+    if (!icon.isEmpty()) break;
+  }
+  if (!icon || icon.isEmpty()) icon = nativeImage.createEmpty(); // 图标丢了也要能起来，菜单还在
   tray = new Tray(icon);
+  if (app.isPackaged) {
+    // 用系统渲染的这张（和资源管理器/任务栏一模一样）；拿不到就继续用 icon.ico
+    app.getFileIcon(process.execPath, { size: shellTrayIconSize(screen.getPrimaryDisplay().scaleFactor) })
+      .then((img) => { if (tray && !img.isEmpty()) tray.setImage(img); })
+      .catch(() => {});
+  }
   tray.setToolTip('飞书桥');
   tray.on('click', () => showPicker());
   tray.on('double-click', () => showPicker());
@@ -805,6 +836,15 @@ function showPicker() {
   return openPicker();
 }
 
+// 点击快捷方式经常「看起来没反应」：这份日志能区分「点击根本没启动程序」和「启动了但没唤到前台」。
+function noteLaunch(where, args) {
+  try {
+    const dir = locateStateDir({ appPath: app.getAppPath() });
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, 'launch.log'), `${new Date().toISOString()} ${where} ${JSON.stringify(args)}\n`);
+  } catch { /* 记日志失败不影响唤出 */ }
+}
+
 function quitApp() {
   // 用户主动关窗口：守护进程继续跑、手机照常可用。
   // 暂停标记现在没人读（旧兜底已退役），写入失败也不影响退出。
@@ -817,23 +857,40 @@ function quitApp() {
   app.quit();
 }
 
+// 带上 --session 就把那个会话窗口拉起来，否则把控制台拉到前面。
+function openFromArgs(args) {
+  if (args.sessionId) return openSessionWindow(args.sessionId);
+  return showPicker();
+}
+
+// 点了图标但主进程还没 ready 时先别吞掉，等 ready 再补。
+function openWhenReady(args) {
+  if (!app.isReady()) { app.whenReady().then(() => openFromArgs(args)); return; }
+  openFromArgs(args);
+}
+
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
+  // 权限级别不一样时锁会静默失败（管理员启动的主实例，普通权限的点击连不进去），
+  // 留一条文件通道让主实例把窗口拉出来，否则用户看到的就是「点了没反应」。
+  const raised = requestWake(locateStateDir({ appPath: app.getAppPath() }), launch);
+  noteLaunch('lock-blocked', { ...launch, wakeWritten: raised });
   app.quit();
 } else {
   // 第二次启动（开机自启时用户又点了图标）不再新开进程：
   // 带着 --session 就把那个会话窗口拉起来，否则把控制台拉到前面。
   app.on('second-instance', (event, argv) => {
     const args = parseLaunchArgs(Array.isArray(argv) ? argv : []);
-    const open = () => {
-      if (args.sessionId) openSessionWindow(args.sessionId);
-      else showPicker();
-    };
-    // 开机自启刚起、还没 ready 时用户就点了图标：等 ready 再补，别把这个点击吞掉
-    if (!app.isReady()) { app.whenReady().then(open); return; }
-    open();
+    noteLaunch('second-instance', args); // 快捷方式「没反应」时先看 state/launch.log：点击到底有没有送到这里
+    openWhenReady(args);
+  });
+  // 锁失败的副进程发来的唤醒请求（跨权限级别时唯一的通道）
+  watchWake(locateStateDir({ appPath: app.getAppPath() }), (payload) => {
+    noteLaunch('wake', payload);
+    openWhenReady(payload);
   });
   app.whenReady().then(() => {
+    noteLaunch('first-instance', launch);
     initPrefs();
     // 清掉旧版「关闭窗口」留下的暂停标记（现在无人读取，留着会变成孤儿文件）
     try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也不影响启动 */ }

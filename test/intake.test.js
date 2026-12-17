@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { decide, parseCliOutput } = require('../src/session/intake');
+const { decide, parseCliOutput, buildNamePrompt, cleanName } = require('../src/session/intake');
 
 const projects = { aliases: { 卡牌: 'D:/card', 其他: 'D:/other' }, default: 'D:/w' };
 const exists = (p) => ['D:/card', 'D:/other', 'D:/w', 'D:/elsewhere'].includes(p);
@@ -146,4 +146,19 @@ test('parseCliOutput：优先读 structured_output，其次读 result 里的 JSO
     { cwd: 'D:/y' },
   );
   assert.strictEqual(parseCliOutput('完全不是 JSON'), null);
+});
+
+test('起名提示：带上第一句话和目录，要求 20 字以内', () => {
+  const p = buildNamePrompt({ text: '帮我看看登录页为什么跳错', cwd: 'D:/card' });
+  assert.ok(p.includes('帮我看看登录页为什么跳错'));
+  assert.ok(p.includes('D:/card'));
+  assert.ok(p.includes('20'));
+});
+
+test('起名输出解析：只认 groupName', () => {
+  const out = parseCliOutput('{"structured_output":{"groupName":"修登录页"}}');
+  assert.deepStrictEqual(out, { groupName: '修登录页' });
+  assert.strictEqual(cleanName('  修复 登录页跳转  '), '修复 登录页跳转');
+  assert.strictEqual(Array.from(cleanName('一'.repeat(30))).length, 20);
+  assert.strictEqual(cleanName('   '), null);
 });

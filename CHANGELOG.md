@@ -2,21 +2,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.1.0] - 2026-12-17
+
+- 控制台分为终端会话和网络与直连两页。托盘可直达网络页，支持接口检测、可选飞书告警和域名管理。
+- 增加可选 Windows 直连组件和 `fb direct` 命令。组件使用系统 hosts 和回环中继，仅处理明确配置的域名。
+- 改进 Codex 登录自检、启动菜单提示、消息排队和连续回复。电脑新建的 Claude 会话支持自动命名。
+- 改进托盘图标和重复启动时的窗口唤醒。
+
 ## [1.0.1] - 2026-11-29
 
 ### 修复
 
+- **程序已经在跑时，再双击桌面快捷方式没反应。** 第二次启动确实把消息递给了已在运行的实例，但 Windows 前台锁会无视 `focus()`，窗口明明被别的程序盖住却不会到前面来。改走「最小化再还原」强制激活（`app/lib/raise.js`），并补用例钉住这个行为。
+- **托盘图标和程序图标不一致。** 托盘一直单独读一张旧的 32×32 `tray.png`，和窗口 / exe / 桌面快捷方式用的 `icon.ico` 不是同一份素材（1.0.0 写的「图标统一」漏了托盘）。托盘改读 `icon.ico`（内含 16/20/24/32 尺寸，Windows 按 DPI 自选），删掉 `tray.png`，并补用例防止回退。
 - **换台电脑 clone 下来跑不起控制台。** Electron 45 起 npm 包不再自带 postinstall，`npm install` / `npm ci` 只装 JS 包、不下载 ~160 MB 的运行时，`npm run window` 和 `npm run pack` 直接报 `Electron failed to install correctly`。新增 `scripts/install-electron.js` 挂到 `postinstall`：已装就跳过，下载失败只警告不中断（守护进程和终端本来就不依赖它）；文档给出 `ELECTRON_MIRROR` 镜像做法。
 - **前置条件写全。** README 的 Requirements 现在明确列出 Claude Code CLI（硬性前置）、Codex CLI / Windows Terminal / Electron 二进制（按功能可选），并说明 `node-pty` 自带预编译二进制、不需要编译器。
 
 ### 新增
 
+- **电脑新建的会话也会自动起群名。** 手机建群靠第一句话起名，电脑这边原来只有「目录名 · 时间」；现在用户在终端里敲的第一条（空行、`/` 命令不算）会交给无头 claude 起一个不超过 20 字的群名，改掉飞书群名，控制台里的会话名也优先显示群名，跟手机看到的一致。
 - **`npm run doctor` 环境自检。** 逐项检查 Node ≥ 22、Windows、Claude Code CLI、Codex CLI、Windows Terminal、Electron 二进制、打包版 `dist/`、飞书凭据；必需项缺失退出码 1，可选项只提示。README / FAQ / 验收清单 / 架构文档同步。
 
 ### 变更
 
 - CI 的 `npm ci` 设置 `ELECTRON_SKIP_BINARY_DOWNLOAD`，测试不需要下载 Electron。
-- 测试 652 个（新增 7 个 doctor 用例）。
+- 测试 666 个（doctor 7 个、图标一致性 3 个、窗口前置 3 个、起群名 8 个）。
 
 ## [1.0.0] - 2026-11-29
 
