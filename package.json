@@ -36,7 +36,7 @@
     "pack": "electron-packager . --out=dist --overwrite --asar --icon=app/assets/icon.ico --ignore=\"^/dist($|/)\" --ignore=\"^/docs($|/)\" --ignore=\"^/test($|/)\" --ignore=\"^/logs($|/)\" --ignore=\"^/state($|/)\" --ignore=\"^/node_modules/(node-pty|@larksuiteoapi|@xterm/headless|@xterm/addon-serialize)($|/)\""
   },
   "dependencies": {
-    "@larksuiteoapi/node-sdk": "^1.77.0",
+    "@larksuiteoapi/node-sdk": "^1.78.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-serialize": "^0.14.0",
     "@xterm/headless": "^6.0.0",
