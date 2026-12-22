@@ -9,10 +9,13 @@
     node.textContent = value;
     return node;
   }
-  function show(network) {
+  function show(network, gpt = false) {
+    get('gpt').hidden = !gpt;
+    get('gpt-tab').setAttribute('aria-pressed', String(gpt));
+    if (gpt) get('gpt').dispatchEvent(new Event('refresh'));
     panel.hidden = !network;
-    document.body.classList.toggle('network-open', network);
-    get('sessions-tab').setAttribute('aria-pressed', String(!network));
+    document.body.classList.toggle('network-open', network || gpt);
+    get('sessions-tab').setAttribute('aria-pressed', String(!network && !gpt));
     get('network-tab').setAttribute('aria-pressed', String(network));
     if (network) run('status');
   }
@@ -82,6 +85,8 @@
     finally { busy = false; render(); }
   }
 
+  get('gpt-tab').onclick = () => show(false, true);
+  window.bridge.onEffect(e => { if (e?.type === 'gpt') show(false, true); });
   get('sessions-tab').onclick = () => show(false);
   get('network-tab').onclick = () => show(true);
   for (const button of panel.querySelectorAll('button[data-action]:not([data-action="add"])')) {

@@ -1,4 +1,17 @@
-# feishu-bridge
+# 飞书桥 · feishu-bridge
+
+在 Windows 上运行 Claude Code 或 Codex，用手机飞书看进度、收结果、继续工作。
+
+**[中文快速上手](docs/quickstart.md)** · [指令与常见问题](docs/faq.md) · [更新记录](CHANGELOG.md) · [下载源码](https://github.com/yanxiabifei/feishu-bridge/releases/latest)
+
+| 我想做什么 | 从哪里开始 |
+| --- | --- |
+| 看电脑上 Codex 做到哪了 | 私聊机器人发 `Codex列表` → `看看第二个` → `关注这个` |
+| 从手机继续同一段对话 | 桌面任务结束后私聊发 `把这个接过来` → 核对标题 → `确认接力` → 进群 @机器人 |
+| 新开 Codex 任务 | 新建本人专用群，加入机器人，首条消息发 `@机器人 Codex：只回复 OK` |
+| 从电脑开始并在手机上跟进 | 托盘 → 终端会话 → 新建 Claude Code 或 Codex 会话 → 选择目录 |
+
+可用输入法口述转文字。接力通过 Codex CLI 续接本地记录，官方桌面窗口可能不会实时刷新。桥接终端默认跳过执行审批，请先阅读 [安全说明](SECURITY.md)。
 
 Feishu (Lark) on your phone, a real terminal on your Windows PC. Send a message in a group and Claude Code or Codex runs it in a session on the machine; the output comes back to the same chat.
 
@@ -9,13 +22,15 @@ No public IP, no port forwarding, no relay server. Everything goes through Feish
 [![test](https://github.com/yanxiabifei/feishu-bridge/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yanxiabifei/feishu-bridge/actions/workflows/test.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Desktop console · v1.1
+## Desktop console · v1.2
 
 Open **终端会话** from the tray to start Claude Code or Codex in Windows Terminal. **网络与直连** checks Codex, DeepSeek and Feishu on demand. Optional alerts run while the tray app stays open. The separate [Windows direct component](direct/README.md) manages exact domains through system-wide hosts mappings. Installing it and changing routes require administrator approval.
 
-| Terminal sessions | Network and routing |
-| --- | --- |
-| ![Terminal sessions](docs/images/sessions.png) | ![Network controls](docs/images/network.png) |
+| Terminal sessions | Network and routing | Optional GPT routing |
+| --- | --- | --- |
+| ![Terminal sessions](docs/images/sessions.png) | ![Network controls](docs/images/network.png) | ![GPT routing](docs/images/gpt.png) |
+
+Screens use demo data. **GPT 连接** checks a locally supplied mihomo profile before changing the Windows proxy. No nodes or credentials are bundled.
 
 Screenshots use sample data. [Release notes](https://github.com/yanxiabifei/feishu-bridge/releases/latest)
 
@@ -56,7 +71,7 @@ One group maps to one session and one directory. The daemon is single-instance (
 
 - Windows 10/11 (x64)
 - Node.js 22 or newer — check with `node -v`
-- [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) CLI: `claude` on `PATH`, or point `claudeExe` in `state/config.json` at the exe. Every session runs inside it, so nothing works without it.
+- [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) CLI: `claude` on `PATH`, or point `claudeExe` in `state/config.json` at the exe. Required for Claude sessions. For Codex sessions, install and sign in to the Codex CLI.
 - A Feishu **enterprise self-built app** with the bot enabled
 - Optional, only for the features named: [Codex CLI](https://github.com/openai/codex) (Codex sessions), Windows Terminal (auto-opened tabs; `winget install Microsoft.WindowsTerminal`), ~160 MB download for the Electron binary (console and packaged build)
 

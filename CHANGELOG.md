@@ -2,6 +2,13 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.0] - 2026-12-23
+
+- 私聊查看、关注近期 Codex 对话，任务结束后可在专用群接力。支持编号、序号与口述转文字。
+- 可选 DeepSeek Flash API 处理 Claude 路由、命名和 Codex 模糊查找，默认保留 CLI。
+- 控制台新增 GPT 连接页，支持校验域名规则和登录恢复。遇到未验证的同端口服务时保留原代理。
+- 更新控制台示例图和[手机上手指南](docs/quickstart.md)。源码不含代理程序、节点或个人配置。
+
 ## [1.1.1] - 2026-12-17
 
 - 更新 Electron 打包工具的间接开发依赖 cross-spawn 至 7.1.2，minimatch 至 11.0.13，修复两项 Windows 命令及参数注入告警和一项匹配器缓存告警。运行时依赖和网络配置不变。

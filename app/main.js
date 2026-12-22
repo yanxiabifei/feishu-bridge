@@ -508,6 +508,45 @@ function onDaemonMessage(msg) {
   if (type === 'error') { routeError(msg); return; }
 }
 
+const gpt = require('./lib/gpt');
+let gptBusy = false;
+let gptError = '';
+const gptFile = () => path.join(locateStateDir({ appPath: app.getAppPath() }), 'gpt.json');
+function gptAuto() {
+  try { return JSON.parse(fs.readFileSync(gptFile(), 'utf8')).auto === true; }
+  catch { return false; }
+}
+async function controlGpt(action) {
+  if (action !== 'status') {
+    if (gptBusy) throw Error('正在处理上一次操作，请稍候。');
+    gptBusy = true;
+    try {
+      if (action === 'on') await gpt.connect();
+      else if (action === 'off') await gpt.disconnect();
+      else if (action === 'enable' || action === 'disable') {
+        if (action === 'enable' && !startup.isEnabled()) throw Error('请先在托盘菜单打开飞书桥开机启动。');
+        writeJsonAtomic(gptFile(), { auto: action === 'enable' });
+      } else throw Error('未知操作');
+      gptError = '';
+    } catch (err) { gptError = err.message; }
+    finally { gptBusy = false; }
+  }
+  return { ...await gpt.status(), auto: gptAuto(), startup: startup.isEnabled(), busy: gptBusy, error: gptError };
+}
+ipcMain.handle('bridge:gpt', async (event, action) => {
+  const entry = windows.get(event.sender.id);
+  if (entry?.kind !== 'picker' || event.senderFrame !== event.sender.mainFrame) return;
+  if (action === 'on' || action === 'off') {
+    const result = await dialog.showMessageBox(entry.win, {
+      type: 'question', buttons: ['取消', '继续'], defaultId: 0, cancelId: 0,
+      message: action === 'on' ? '启用 GPT 分流？' : '暂停 GPT 分流？',
+      detail: '将调整当前用户的 Windows 系统代理。不会修改直连白名单。登录自动恢复由单独的开关控制。',
+    });
+    if (result.response !== 1) action = 'status';
+  }
+  return controlGpt(action);
+});
+
 const network = require('./lib/network').createNetwork({
   stateDir: () => locateStateDir({ appPath: app.getAppPath() }),
   confirm: async (win, message, detail) => {
@@ -784,6 +823,12 @@ function refreshTrayMenu() {
   const supported = app.isPackaged; // 开发模式不碰注册表
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开控制台', click: () => showPicker() },
+    { label: 'GPT 连接', click: () => {
+      const win = showPicker();
+      const open = () => sendEffect(entryOf(win), { type: 'gpt' });
+      if (win.webContents.isLoading()) win.webContents.once('did-finish-load', open);
+      else open();
+    } },
     { label: '网络与直连', click: () => {
       const win = showPicker();
       const open = () => sendEffect(entryOf(win), { type: 'network' });
@@ -892,6 +937,10 @@ if (!gotLock) {
   app.whenReady().then(() => {
     noteLaunch('first-instance', launch);
     initPrefs();
+    if (app.isPackaged && launch.hidden && startup.isEnabled() && gptAuto()) {
+      controlGpt('on').then(s => noteLaunch('gpt-login', { ready: !!s.live && s.proxy === 'ours' }))
+        .catch(() => noteLaunch('gpt-login', { ready: false }));
+    }
     // 清掉旧版「关闭窗口」留下的暂停标记（现在无人读取，留着会变成孤儿文件）
     try { setWindowPaused(windowPauseFile(), false); } catch { /* 删不掉也不影响启动 */ }
     createTray();

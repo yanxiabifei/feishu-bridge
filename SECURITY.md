@@ -52,3 +52,9 @@ npm run check:logs
 ## Optional Windows direct routing
 
 The separate direct component modifies the system hosts file and runs an elevated logon task. Exact listed domains can bypass a proxy for all local applications. Review the Python installation and domain list before enabling it. HTTPS is forwarded without installing a certificate. The network panel requires confirmation for routing changes. Health probes contact the three displayed services without account credentials. Alerts are opt-in and use the configured Feishu chat. See [direct component details](direct/README.md).
+
+## 对话接力与本地配置
+
+关注会把新回复发到飞书私聊，接力会把原对话上下文带入全自动终端。请核对标题和群成员。接待模型可能接收标题、首条指令或目录信息，详见[数据范围](docs/faq.md)。如需停用接待，设置 `intakeEnabled` 为 false 并重启后台。
+
+不要分享 state、日志、环境变量、个人白名单、节点配置或原始截图。GPT 分流使用本地控制器，其他本地进程可能访问该接口，请勿对局域网开放。

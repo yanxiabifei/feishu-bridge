@@ -2138,3 +2138,27 @@ test('关闭接待时电脑新建 Claude 会话不调用自动起名', async () 
   await h.manager._drain();
   assert.strictEqual(calls, 0);
 });
+
+test('接力时复用原始 Codex 编号、工作目录和群，不重复创建',async t=>{
+  const desktop = require('../src/session/codexDesktop');
+  t.mock.method(desktop, 'latest', async()=>({status:'已完成'}));
+  const h=setup();
+  const thread = {id:'11111111-2222-7333-8444-555555555555',file:'file',cwd:'D:/demo'};
+  const req={cwd:thread.cwd,agent:'codex',desktopThread:thread};
+  const first=await h.manager.createFromPc(req);
+  const next=await h.manager.createFromPc(req);
+  assert.strictEqual(next.id,first.id);
+  assert.strictEqual(first.codexThreadId,thread.id);
+  assert.strictEqual(h.spawned[0].session.cwd,thread.cwd);
+  assert.strictEqual(h.calls.filter(c=>c[0]==='createGroup').length,1);
+});
+
+test('建群期间桌面任务重新开始时撤销新群，不启动第二个进程',async t=>{
+  const desktop = require('../src/session/codexDesktop');
+  t.mock.method(desktop, 'latest', async()=>({status:'执行中'}));
+  const h=setup();
+  const thread = {id:'11111111-2222-7333-8444-555555555555',file:'file',cwd:'D:/demo'};
+  await assert.rejects(h.manager.createFromPc({cwd:thread.cwd,agent:'codex',desktopThread:thread}));
+  assert.strictEqual(h.spawned.length,0);
+  assert.ok(h.calls.some(c=>c[0]==='disbandChat'));
+});
