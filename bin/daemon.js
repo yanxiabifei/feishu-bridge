@@ -189,6 +189,13 @@ async function createDaemon({ deps = {} } = {}) {
     },
   });
 
+  const flash = config.intakeProvider === 'deepseek' && config.intakeEnabled !== false
+    ? require('../src/session/deepseekIntake').createDeepSeek({
+      timeoutMs: config.intakeTimeoutMs, fetchImpl: deps.intakeFetch,
+    }) : null;
+  log.info('intake.provider', {
+    provider: config.intakeEnabled === false ? 'disabled' : flash ? 'deepseek-flash' : 'cli',
+  });
   manager = managerFactory({
     config,
     api,
@@ -197,13 +204,14 @@ async function createDaemon({ deps = {} } = {}) {
     ipc,
     hooksDir: pathsApi.HOOKS,
     getProjects: getProjectsFn,
-    // 电脑新建的会话：终端里敲的第一条交给无头 claude 起群名，和手机建群一致
-    runNameIntake: ({ prompt, timeoutMs }) => runNameCli({
+    // 直连失败只回退到本地规则，避免再启动一次 CLI 重复计费。
+    runIntake: flash?.runIntake,
+    runNameIntake: flash?.runNameIntake ?? (({ prompt, timeoutMs }) => runNameCli({
       prompt,
       timeoutMs,
       exe: config.claudeExe,
       cwd: config.defaultCwd,
-    }),
+    })),
     // 电脑自己新建的会话（选择器里点的 / fb new）：用户就在终端跟前，什么都不用弹。
     // 手机建群的：开终端标签页；开不出来也不再有窗口兜底，什么都不弹。
     onSessionCreated: (record, source) => {
@@ -227,7 +235,15 @@ async function createDaemon({ deps = {} } = {}) {
     }),
   });
 
+  const desktop = require('../src/session/codexDesktop').createDesktop({
+    entry: config.codexEntry,
+    intake: config.codexIntakeEnabled === false || config.intakeEnabled === false
+      ? null : flash?.search ?? require('../src/session/codexIntake').createIntake(config.codexEntry),
+    send: (chatId, text) => api.sendText(chatId, text),
+    handoff: thread => manager.createFromPc({ cwd: thread.cwd, agent: 'codex', desktopThread: thread }),
+  });
   const control = controlFactory({
+    desktop,
     api,
     listSessions: () => manager.list(),
     closeSession: (id, opts) => manager.closeSession(id, opts),
@@ -257,7 +273,9 @@ async function createDaemon({ deps = {} } = {}) {
         // 群里没 @ 就当闲聊；但图片/文件本身带不了 @，只看 @ 会把群里发的截图全丢掉
         if (m.chatType !== 'p2p' && !m.mentioned && !m.media) return;
         if (m.unsupported) {
-          api.sendText(m.chatId, `暂不支持 ${m.unsupported} 类型的消息，发文字、图片或文件吧。`)
+          api.sendText(m.chatId, m.unsupported === 'audio'
+            ? '暂不支持直接收听语音（audio）。请用手机输入法的麦克风口述，转成文字后发送。'
+            : `暂不支持 ${m.unsupported} 类型的消息，发文字、图片或文件吧。`)
             .catch((err) => log.warn('类型提示发送失败', { chatId: m.chatId, message: errText(err) }));
           return;
         }
@@ -368,6 +386,7 @@ async function createDaemon({ deps = {} } = {}) {
   }
 
   async function stop() {
+    desktop.stop();
     alive = false;
     if (timer) { clearTimeout(timer); timer = null; }
     try {

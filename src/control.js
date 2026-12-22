@@ -5,6 +5,7 @@ const { card } = require('./feishu/cards');
 const HELP_TEXT = [
   '我是你的电脑终端桥，私聊时是总控面板：',
   '· 发「列表」看所有会话',
+  '· 发「Codex列表」查看电脑端对话，也可说「看看飞书桥的进度」「关注第二个」',
   '· 发「状态」看守护进程、长连接和会话健康',
   '· 发「结束 <别名>」关掉某个会话',
   '· 发「改名 <旧名> <新名>」改项目别名（也可以点面板上的按钮）',
@@ -148,7 +149,7 @@ function panelCard({ sessions, aliases }) {
   return card({ title: '🛰️ 总控面板', template: 'blue', elements });
 }
 
-function createControl({ api, listSessions, closeSession, getProjects, renameAlias, getHealth, ownerOpenId, log }) {
+function createControl({ desktop, api, listSessions, closeSession, getProjects, renameAlias, getHealth, ownerOpenId, log }) {
   const pending = new Map(); // chatId -> { from: 待改名的旧别名, at: 点按钮的时间 }
 
   const send = (chatId, text) => api.sendText(chatId, text);
@@ -179,6 +180,10 @@ function createControl({ api, listSessions, closeSession, getProjects, renameAli
     if (!ownerOpenId || senderOpenId !== ownerOpenId) return;
     const body = String(text || '').trim();
 
+    if (desktop && !pending.has(chatId) && await desktop.handle(chatId, body)) {
+      pending.delete(chatId);
+      return;
+    }
     const p = pending.get(chatId);
     if (p) {
       pending.delete(chatId);

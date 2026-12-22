@@ -10,3 +10,13 @@ direct/whitelist.txt
 direct/hosts.bak
 direct/python.txt
 direct/logs/
+
+# Local settings and credentials
+.env
+.env.*
+config.gpt.yaml*
+mihomo/
+*.pem
+*.pfx
+*.key
+*.local.json

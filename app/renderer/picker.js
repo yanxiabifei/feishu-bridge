@@ -278,7 +278,7 @@ document.addEventListener('keydown', (event) => {
     window.close();
     return;
   }
-  if (!document.getElementById('network').hidden || event.target.closest?.('nav, button, input')) return;
+  if (document.body.classList.contains('network-open') || event.target.closest?.('nav, button, input')) return;
   if (event.key === 'ArrowDown') {
     event.preventDefault();
     move(1);

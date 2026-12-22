@@ -59,9 +59,14 @@ function prepareClaude({ session, config, hooksDir, hookScript, claudeJsonPath }
 
 function buildLaunch(opts) {
   if (opts.session.agent === 'codex') {
+    const args = [opts.config.codexEntry, '-c', 'check_for_update_on_startup=false', ...opts.config.codexArgs];
+    if (opts.session.codexThreadId) {
+      if (!require('../session/codexDesktop').UUID.test(opts.session.codexThreadId)) throw Error('无效的 Codex 会话编号');
+      args.push('resume', opts.session.codexThreadId);
+    }
     return {
       file: process.execPath,
-      args: [opts.config.codexEntry, '-c', 'check_for_update_on_startup=false', ...opts.config.codexArgs],
+      args,
       cwd: opts.session.cwd,
     };
   }

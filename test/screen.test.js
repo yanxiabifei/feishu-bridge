@@ -268,3 +268,9 @@ test('Codex 模型页脚和空白填充不挡输入，目录确认菜单仍然�
   terminal().lines = ['› 1. Trust and continue', '  2. Quit', 'enter continue · esc quit', ' '];
   assert.strictEqual(screen.inInputBox(), false);
 });
+
+test('Codex 正在恢复历史时不向提前显示的输入框投递消息', () => {
+  const {screen,terminal}=setup();
+  terminal().lines=['Resuming session…','› Ask Codex to do anything','? for shortcuts'];
+  assert.strictEqual(screen.inInputBox(),false);
+});

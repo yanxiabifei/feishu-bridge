@@ -25,7 +25,24 @@
   <nav aria-label="控制台页面">
     <button id="sessions-tab" aria-pressed="true">终端会话</button>
     <button id="network-tab" aria-pressed="false">网络与直连</button>
+    <button id="gpt-tab" aria-pressed="false">GPT 连接</button>
   </nav>
+  <section id="gpt" hidden>
+    <div class="net-head"><h2>GPT 分流</h2><span id="gpt-status" role="status">正在读取</span>
+      <button id="gpt-refresh">刷新</button><button id="gpt-power">启用分流</button>
+    </div>
+    <div class="gpt-card">
+      <small>当前节点</small><strong id="gpt-node">—</strong>
+      <div id="gpt-count"></div>
+    </div>
+    <div class="gpt-line"><div><b>登录后自动恢复</b><p id="gpt-tip"></p></div>
+      <button id="gpt-auto" role="switch" aria-label="登录后自动恢复" aria-checked="false"></button>
+    </div>
+    <p id="gpt-error" role="alert"></p>
+    <div class="net-head"><h2>域名分流</h2><span id="gpt-rules"></span></div>
+    <div id="gpt-domains"></div>
+    <p>使用系统代理的应用经 127.0.0.1:7897 分流。仅以上域名及子域名走 GPT 节点，其他请求由 mihomo 直连。这里的开关不修改直连白名单。</p>
+  </section>
   <section id="network" hidden>
     <div class="net-head"><h2>直连保护</h2><span id="summary"></span>
       <button data-action="status">刷新</button>
@@ -73,6 +90,7 @@
   </footer>
 
   <script src="picker.js"></script>
+  <script src="gpt.js"></script>
   <script src="network.js"></script>
 </body>
 </html>

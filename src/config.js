@@ -18,6 +18,8 @@ const DEFAULTS = {
   defaultCwd: path.join(os.homedir(), 'feishu-workspace'),
   queueLimit: 20,
   intakeEnabled: true,
+  intakeProvider: 'cli', // 仅显式配置 deepseek 时调用官方 API
+  codexIntakeEnabled: true,
   intakeTimeoutMs: 20000,
   inFlightTimeoutMs: 900000,
   sweepIntervalMs: 30000,

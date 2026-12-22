@@ -155,6 +155,9 @@ function createScreen({
       const lines = inputTail(30);
       const idx = lastPromptIndex(lines);
       if (idx < 0) return false;
+      // Codex 在恢复历史时提前绘制输入框；这时尚未决定是否要弹出目录信任菜单。
+      if (/^\s*›/.test(lines[idx].text) &&
+          lines.slice(0, idx).some(l => /^\s*Resuming session(?:…|\.\.\.)\s*$/.test(l.text))) return false;
       // 菜单/确认弹窗的提示关键字：只扫描提示符下方的非折行页脚。
       // 草稿本身（提示符行）和自动折行产生的续行都属于输入内容，不能拿来判菜单。
       for (let i = idx + 1; i < lines.length; i += 1) {

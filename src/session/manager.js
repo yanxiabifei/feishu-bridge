@@ -445,16 +445,26 @@ function createManager({
     return record;
   }
 
-  async function createFromPc({ cwd, agent = 'claude', alias = null }) {
+  async function createFromPc({ cwd, agent = 'claude', alias = null, desktopThread = null }) {
+    if (desktopThread) {
+      if (agent !== 'codex' || desktopThread.cwd !== cwd || !require('./codexDesktop').UUID.test(desktopThread.id)) throw Error('无效的接力请求');
+      const bound = store.all().find(r => r.codexThreadId === desktopThread.id && r.status !== 'closed');
+      if (bound) return bound;
+    }
     if (!fsApi.existsSync(cwd)) throw new Error(`目录不存在：${cwd}`);
-    const label = alias || path.basename(cwd);
+    const label = (desktopThread ? 'Codex · ' : '') + (alias || path.basename(cwd));
     const chatName = `${label} · ${stamp(now())}`;
     const chatId = await api.createGroup(chatName, [config.ownerOpenId]);
     const record = newRecord({ chatId, chatName, cwd, alias, agent });
     // 电脑新建的会话还没有群名：等终端里敲出第一条，再用它起名（和手机建群一致）
     record.createdFrom = 'pc';
-    upsertSession(record);
+    if (desktopThread) {
+      record.codexThreadId = desktopThread.id;
+      record.codexFile = desktopThread.file;
+    }
     try {
+      if (desktopThread) await requireIdleThread(record);
+      upsertSession(record);
       spawn(record);
     } catch (err) {
       sessions.delete(record.id);
@@ -470,8 +480,10 @@ function createManager({
       throw new Error(`会话启动失败：${message}`);
     }
     log.info('session.created', { sessionId: record.id, chatId, agent: record.agent, cwd: record.cwd });
-    notifyCreated(record, 'pc');
-    await api.sendText(chatId, '会话已创建，可以从手机说话了。');
+    notifyCreated(record, desktopThread ? 'phone' : 'pc');
+    await api.sendText(chatId, desktopThread
+      ? '正在恢复 Codex 对话。请在本群 @机器人 或在桥接终端继续，不要同时在原桌面对话里发消息。'
+      : '会话已创建，可以从手机说话了。');
     return record;
   }
 
@@ -775,7 +787,19 @@ function createManager({
 
   // 崩溃 / 已停的会话原地重启。hook 文件、--settings、信任标记、--resume
   // 都在 launcher.buildLaunch 里按需重写，这里只管状态与目录校验。
+  async function requireIdleThread(record) {
+    const state = await require('./codexDesktop').latest({id:record.codexThreadId, file:record.codexFile});
+    if (!['已完成','已中断'].includes(state.status)) throw Error('桌面会话还在执行或状态未知');
+  }
+
   async function revive(record) {
+    if (record.codexThreadId) {
+      try { await requireIdleThread(record); }
+      catch {
+        await api.sendText(record.chatId, '原 Codex 会话还在运行或无法确认状态，暂不接力。');
+        return false;
+      }
+    }
     if (!fsApi.existsSync(record.cwd)) {
       await api.sendCard(record.chatId, cards.errorCard({
         title: '原目录不见了',

@@ -2,7 +2,9 @@
 
 这不是承诺清单，是"接下来可能做什么"的公开记录。想要哪个，开 issue 说场景——场景比投票有用。
 
-## 近期进展（1.1）
+## 近期进展（1.2）
+
+- ✅ [Codex 查进度、关注与接力](docs/quickstart.md)、可选 API 接待、GPT 连接页。
 
 - ✅ 控制台会话页、网络与直连页和 README 截图已发布。
 - **演示**：录一段 30 秒的使用演示。拍什么、怎么脱敏见 [`docs/screenshots-guide.md`](docs/screenshots-guide.md)。

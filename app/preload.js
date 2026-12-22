@@ -3,6 +3,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('bridge', {
+  gpt: action => ipcRenderer.invoke('bridge:gpt', action),
   network: (action, host) => ipcRenderer.invoke('bridge:network', action, host),
   input: (data) => ipcRenderer.send('bridge:input', data),
   resize: (cols, rows) => ipcRenderer.send('bridge:resize', { cols, rows }),
