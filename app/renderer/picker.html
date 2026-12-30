@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>飞书桥 · 控制台</title>
+  <link rel="stylesheet" href="picker.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <span class="seal" aria-hidden="true">桥</span>
+      <div class="brand-text">
+        <p class="eyebrow">FEISHU BRIDGE</p>
+        <h1>控制台</h1>
+      </div>
+    </div>
+    <div class="transport">
+      <span id="dot" class="dot"></span>
+      <span id="transport">连接中</span>
+      <button id="retry" class="retry" type="button" hidden>重试</button>
+    </div>
+  </header>
+
+  <nav aria-label="控制台页面">
+    <button id="sessions-tab" aria-pressed="true">终端会话</button>
+    <button id="network-tab" aria-pressed="false">网络与直连</button>
+    <button id="gpt-tab" aria-pressed="false">GPT 连接</button>
+  </nav>
+  <section id="gpt" hidden>
+    <div class="net-head"><h2>GPT 分流</h2><span id="gpt-status" role="status">正在读取</span>
+      <button id="gpt-refresh">刷新</button><button id="gpt-power">启用分流</button>
+    </div>
+    <div class="gpt-card">
+      <small>当前节点</small><strong id="gpt-node">—</strong>
+      <div id="gpt-count"></div>
+    </div>
+    <div class="gpt-line"><div><b>登录后自动恢复</b><p id="gpt-tip"></p></div>
+      <button id="gpt-auto" role="switch" aria-label="登录后自动恢复" aria-checked="false"></button>
+    </div>
+    <p id="gpt-error" role="alert"></p>
+    <div class="net-head"><h2>域名分流</h2><span id="gpt-rules"></span></div>
+    <div id="gpt-domains"></div>
+    <p>使用系统代理的应用经 127.0.0.1:7897 分流。仅以上域名及子域名走 GPT 节点，其他请求由 mihomo 直连。这里的开关不修改直连白名单。</p>
+  </section>
+  <section id="network" hidden>
+    <div class="net-head"><h2>直连保护</h2><span id="summary"></span>
+      <button data-action="status">刷新</button>
+      <button data-action="reload">重载</button><button id="power" data-action="on">启动</button>
+    </div>
+    <div id="metrics"></div>
+    <div id="net-message" role="status"></div>
+    <div class="net-head"><h2>接口连通性</h2><span id="checked">尚未检测</span>
+      <button id="watch" data-action="watch">开启飞书告警</button>
+      <button data-action="check" class="primary">立即检测</button>
+    </div>
+    <div id="probes"></div>
+    <p id="watch-info"></p>
+    <div class="net-head"><h2>直连白名单</h2><span id="count"></span>
+      <input id="search" type="search" placeholder="搜索域名" aria-label="搜索域名">
+    </div>
+    <form id="add-host">
+      <input id="domain" aria-label="完整域名" placeholder="输入完整域名，如 api.example.com" maxlength="253" required>
+      <button data-action="add">＋ 添加域名</button>
+    </form>
+    <p id="hint">仅匹配完整域名。修改会重启中继，影响本机所有程序。</p>
+    <div id="hosts"></div>
+  </section>
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <main id="list" class="list" role="listbox" aria-label="会话列表"></main>
+
+  <footer class="foot">
+    <div class="new-block">
+      <button id="new-claude" class="other-row" type="button">
+        <span class="plus" aria-hidden="true">＋</span>
+        <span class="other-label">新建 Claude Code 会话</span>
+      </button>
+      <button id="new-codex" class="other-row" type="button">
+        <span class="plus" aria-hidden="true">＋</span>
+        <span class="other-label">新建 Codex 会话</span>
+      </button>
+    </div>
+    <div class="keys">
+      <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+      <span><kbd>Enter</kbd> 打开 / 新建</span>
+      <span><kbd>Delete</kbd> 删除</span>
+      <span><kbd>Esc</kbd> 关闭</span>
+    </div>
+  </footer>
+
+  <script src="picker.js"></script>
+  <script src="gpt.js"></script>
+  <script src="network.js"></script>
+</body>
+</html>

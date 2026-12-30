@@ -1,0 +1,51 @@
+{
+  "name": "feishu-bridge",
+  "version": "1.2.0",
+  "description": "在飞书中操作 Windows 上的 Claude Code 和 Codex 终端，查看进度并接力本地对话",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yanxiabifei/feishu-bridge.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "keywords": [
+    "feishu",
+    "lark",
+    "claude-code",
+    "codex",
+    "conpty",
+    "remote-terminal"
+  ],
+  "main": "app/main.js",
+  "bin": {
+    "fb": "bin/fb.js"
+  },
+  "scripts": {
+    "start": "node bin/daemon.js",
+    "shortcut": "node scripts/make-shortcut.js",
+    "window": "electron .",
+    "postinstall": "node scripts/install-electron.js",
+    "setup": "node bin/setup.js",
+    "doctor": "node scripts/doctor.js",
+    "autostart": "node scripts/autostart.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "test:e2e": "node --test test/e2e.test.js",
+    "check:logs": "node scripts/check-logs.js",
+    "pack": "electron-packager . --out=dist --overwrite --asar --icon=app/assets/icon.ico --ignore=\"^/(?!(app|src|node_modules)(/|$)|package[.]json$|LICENSE$)\" --ignore=\"^/node_modules/(node-pty|@larksuiteoapi|@xterm/headless|@xterm/addon-serialize)($|/)\" --ignore=\"^/(app|src)/(.*/)?[^/]*[.](?!(js|css|html|ico|png)$)[^/]*$\""
+  },
+  "dependencies": {
+    "@larksuiteoapi/node-sdk": "^1.77.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/addon-serialize": "^0.14.0",
+    "@xterm/headless": "^6.0.0",
+    "@xterm/xterm": "^6.0.0",
+    "node-pty": "^1.1.0",
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.5.0"
+  }
+}
